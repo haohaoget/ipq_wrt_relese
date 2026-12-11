@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# install_feeds 前的 feed 工作树修正。
+# feed 软件包源码与依赖修正。
 
 remove_unwanted_packages() {
-    # 移除将由 custom_feed 接管或会产生冲突的上游包。
-    # Argon 3.x 已包含设置及翻译，不能再保留独立的 argon-config 包定义。
+    # 移除由 custom_feed 接管、冲突或含递归 Kconfig 的未用上游包。
     local luci_packages=(
         "luci-app-argon-config"
         "luci-app-wolultra"
@@ -11,14 +10,16 @@ remove_unwanted_packages() {
         "luci-app-vssr" "luci-app-daed" "luci-app-dae" "luci-app-alist" "luci-app-homeproxy"
         "luci-app-haproxy-tcp" "luci-app-openclash" "luci-app-mihomo" "luci-app-appfilter"
         "luci-app-msd_lite" "luci-app-unblockneteasemusic" "luci-app-qbittorrent" "luci-app-adguardhome"
+        "luci-app-fwknopd"
     )
     local packages_net=(
-        "haproxy" "xray-core" "xray-plugin" "dns2socks" "alist" "hysteria"
+        "haproxy" "xray-core" "xray-plugin" "dns2socks" "alist" "hysteria" "fwknop"
         "mosdns" "adguardhome" "ddns-go" "naiveproxy" "shadowsocks-rust"
         "sing-box" "v2ray-core" "v2ray-geodata" "v2ray-plugin" "tuic-client"
         "chinadns-ng" "ipt2socks" "tcping" "trojan-plus" "simple-obfs" "shadowsocksr-libev"
         "dae" "daed" "mihomo" "geoview" "tailscale" "open-app-filter" "msd_lite"
     )
+    local packages_sound=("squeezelite")
     local packages_utils=(
         "cups"
     )
@@ -37,6 +38,12 @@ remove_unwanted_packages() {
         fi
     done
 
+    for pkg in "${packages_sound[@]}"; do
+        if [[ -d ./feeds/packages/sound/$pkg ]]; then
+            \rm -rf ./feeds/packages/sound/$pkg
+        fi
+    done
+
     for pkg in "${packages_utils[@]}"; do
         if [[ -d ./feeds/packages/utils/$pkg ]]; then
             \rm -rf ./feeds/packages/utils/$pkg
@@ -51,7 +58,6 @@ remove_unwanted_packages() {
         find "$BUILD_DIR/target/linux/qualcommax/base-files/etc/uci-defaults/" -type f -name "99*.sh" -exec rm -f {} +
     fi
 }
-
 
 update_lucky() {
     local lucky_repo_url="https://github.com/gdy666/luci-app-lucky.git"
@@ -98,7 +104,7 @@ update_lucky() {
     fi
 
     local version
-    version=$(find "$BASE_PATH/patches" -name "lucky_*.tar.gz" -printf "%f\n" | head -n 1 | sed -n 's/^lucky_\(.*\)_Linux.*$/\1/p')
+    version=$(find "$BASE_PATH/assets" -name "lucky_*.tar.gz" -printf "%f\n" | head -n 1 | sed -n 's/^lucky_\(.*\)_Linux.*$/\1/p')
     if [ -z "$version" ]; then
         echo "Warning: 未找到 lucky 补丁文件，跳过更新。" >&2
         return 0
@@ -111,7 +117,7 @@ update_lucky() {
     fi
 
     echo "正在更新 lucky Makefile..."
-    local patch_line="\\t[ -f \$(TOPDIR)/../wrt_core/patches/lucky_${version}_Linux_\$(LUCKY_ARCH)_wanji.tar.gz ] && install -Dm644 \$(TOPDIR)/../wrt_core/patches/lucky_${version}_Linux_\$(LUCKY_ARCH)_wanji.tar.gz \$(DL_DIR)/\$(PKG_SOURCE)"
+    local patch_line="\\t[ -f \$(TOPDIR)/../wrt_core/assets/lucky_${version}_Linux_\$(LUCKY_ARCH)_wanji.tar.gz ] && install -Dm644 \$(TOPDIR)/../wrt_core/assets/lucky_${version}_Linux_\$(LUCKY_ARCH)_wanji.tar.gz \$(DL_DIR)/\$(PKG_SOURCE)"
 
     if grep -q "Build/Prepare" "$makefile_path"; then
         sed -i "/Build\\/Prepare/a\\$patch_line" "$makefile_path"
@@ -122,7 +128,6 @@ update_lucky() {
     fi
 }
 
-
 remove_attendedsysupgrade() {
     find "$BUILD_DIR/feeds/luci/collections" -name "Makefile" | while read -r makefile; do
         if grep -q "luci-app-attendedsysupgrade" "$makefile"; then
@@ -132,96 +137,6 @@ remove_attendedsysupgrade() {
     done
 }
 
-
-fix_mkpkg_format_invalid() {
-    local custom_feed_worktree_dir
-    custom_feed_worktree_dir=$(get_custom_feed_worktree_dir)
-
-    if [[ $BUILD_DIR =~ "imm-nss" ]]; then
-        if [ -f "$custom_feed_worktree_dir/v2ray-geodata/Makefile" ]; then
-            sed -i 's/VER)-\$(PKG_RELEASE)/VER)-r\$(PKG_RELEASE)/g' "$custom_feed_worktree_dir/v2ray-geodata/Makefile"
-        fi
-        if [ -f "$custom_feed_worktree_dir/luci-lib-taskd/Makefile" ]; then
-            sed -i 's/>=1\.0\.3-1/>=1\.0\.3-r1/g' "$custom_feed_worktree_dir/luci-lib-taskd/Makefile"
-        fi
-        if [ -f "$custom_feed_worktree_dir/luci-app-openclash/Makefile" ]; then
-            sed -i 's/PKG_RELEASE:=beta/PKG_RELEASE:=1/g' "$custom_feed_worktree_dir/luci-app-openclash/Makefile"
-        fi
-        if [ -f "$custom_feed_worktree_dir/luci-app-quickstart/Makefile" ]; then
-            sed -i 's/PKG_VERSION:=0\.8\.16-1/PKG_VERSION:=0\.8\.16/g' "$custom_feed_worktree_dir/luci-app-quickstart/Makefile"
-            sed -i 's/PKG_RELEASE:=$/PKG_RELEASE:=1/g' "$custom_feed_worktree_dir/luci-app-quickstart/Makefile"
-        fi
-        if [ -f "$custom_feed_worktree_dir/luci-app-store/Makefile" ]; then
-            sed -i 's/PKG_VERSION:=0\.1\.27-1/PKG_VERSION:=0\.1\.27/g' "$custom_feed_worktree_dir/luci-app-store/Makefile"
-            sed -i 's/PKG_RELEASE:=$/PKG_RELEASE:=1/g' "$custom_feed_worktree_dir/luci-app-store/Makefile"
-        fi
-    fi
-}
-
-
-update_tcping() {
-    local tcping_path="$(get_custom_feed_worktree_dir)/tcping/Makefile"
-    local url="https://raw.githubusercontent.com/Openwrt-Passwall/openwrt-passwall-packages/refs/heads/main/tcping/Makefile"
-
-    if [ -d "$(dirname "$tcping_path")" ]; then
-        echo "正在更新 tcping Makefile..."
-        if ! curl_retry -fsSL -o "$tcping_path" "$url"; then
-            echo "错误：从 $url 下载 tcping Makefile 失败" >&2
-            exit 1
-        fi
-    fi
-}
-
-
-apply_passwall_smartdns_patch() {
-    local package_dir="$(get_custom_feed_worktree_dir)/luci-app-passwall"
-    local patch_files=(
-        "$BASE_PATH/patches/passwall-smartdns-custom-conf.patch"
-        "$BASE_PATH/patches/passwall-smartdns-ui-cleanup.patch"
-        "$BASE_PATH/patches/passwall-smartdns-runtime.patch"
-        "$BASE_PATH/patches/passwall-smartdns-loop-guard.patch"
-    )
-    local patch_file
-
-    if [ ! -d "$package_dir" ]; then
-        echo "错误：未找到 luci-app-passwall 源码目录：$package_dir" >&2
-        return 1
-    fi
-
-    for patch_file in "${patch_files[@]}"; do
-        if [ ! -f "$patch_file" ]; then
-            echo "错误：未找到 Passwall patch：$patch_file" >&2
-            return 1
-        fi
-        if ! (cd "$package_dir" && patch --dry-run --batch --fuzz=0 -p1 < "$patch_file" >/dev/null); then
-            echo "错误：Passwall patch 无法应用，可能是上游源码已变化：$patch_file" >&2
-            return 1
-        fi
-        if ! (cd "$package_dir" && patch --batch --fuzz=0 -p1 < "$patch_file" >/dev/null); then
-            echo "错误：应用 Passwall patch 失败：$patch_file" >&2
-            return 1
-        fi
-    done
-    echo "已应用 Passwall SmartDNS custom.conf、UI cleanup、runtime 和 loop guard patch。"
-}
-
-
-apply_passwall_tweaks() {
-    apply_passwall_smartdns_patch || return 1
-
-    local chnlist_path="$(get_custom_feed_worktree_dir)/luci-app-passwall/root/usr/share/passwall/rules/chnlist"
-    if [ -f "$chnlist_path" ]; then
-        >"$chnlist_path"
-    fi
-
-    local xray_util_path="$(get_custom_feed_worktree_dir)/luci-app-passwall/luasrc/passwall/util_xray.lua"
-    if [ -f "$xray_util_path" ]; then
-        sed -i 's/maxRTT = "1s"/maxRTT = "2s"/g' "$xray_util_path"
-        sed -i 's/sampling = 3/sampling = 5/g' "$xray_util_path"
-    fi
-}
-
-
 update_mosdns_deconfig() {
     local mosdns_conf="$(get_custom_feed_worktree_dir)/luci-app-mosdns/root/etc/config/mosdns"
     if [ -d "${mosdns_conf%/*}" ] && [ -f "$mosdns_conf" ]; then
@@ -229,32 +144,6 @@ update_mosdns_deconfig() {
         sed -i 's/5335/5336/g' "$mosdns_conf"
     fi
 }
-
-
-fix_quickstart() {
-    local file_path="$(get_custom_feed_worktree_dir)/luci-app-quickstart/luasrc/controller/istore_backend.lua"
-    local makefile_path="$(get_custom_feed_worktree_dir)/quickstart/Makefile"
-    local url="https://gist.githubusercontent.com/puteulanus/1c180fae6bccd25e57eb6d30b7aa28aa/raw/istore_backend.lua"
-    if [ -f "$file_path" ]; then
-        echo "正在修复 quickstart..."
-        if ! curl_retry -fsSL -o "$file_path" "$url"; then
-            echo "错误：从 $url 下载 istore_backend.lua 失败" >&2
-            exit 1
-        fi
-    fi
-
-    if [ -f "$makefile_path" ]; then
-        echo "正在移除 quickstart 非必要存储依赖..."
-        sed -i \
-            -e '/^[[:space:]]*DEPENDS:=/,/^[[:space:]]*URL:=/ s/[[:space:]]*+smartmontools-drivedb//g' \
-            -e '/^[[:space:]]*DEPENDS:=/,/^[[:space:]]*URL:=/ s/[[:space:]]*+smartmontools//g' \
-            -e '/^[[:space:]]*DEPENDS:=/,/^[[:space:]]*URL:=/ s/[[:space:]]*+mdadm//g' \
-            -e '/^[[:space:]]*DEPENDS:=/,/^[[:space:]]*URL:=/ s/[[:space:]]*+parted//g' \
-            -e '/^[[:space:]]*DEPENDS:=/,/^[[:space:]]*URL:=/ s/[[:space:]]*+e2fsprogs//g' \
-            "$makefile_path"
-    fi
-}
-
 
 update_oaf_deconfig() {
     local init_path="$(get_custom_feed_worktree_dir)/open-app-filter/files/appfilter.init"
@@ -277,7 +166,6 @@ update_oaf_deconfig() {
     fi
 }
 
-
 fix_easytier_mk() {
     local mk_path="$(get_custom_feed_worktree_dir)/luci-app-easytier/easytier/Makefile"
     if [ -f "$mk_path" ]; then
@@ -285,12 +173,69 @@ fix_easytier_mk() {
     fi
 }
 
+fix_compile_coremark() {
+    local file="$BUILD_DIR/feeds/packages/utils/coremark/Makefile"
+    if [ -d "$(dirname "$file")" ] && [ -f "$file" ]; then
+        sed -i 's/mkdir \$/mkdir -p \$/g' "$file"
+    fi
+}
 
-remove_tweaked_packages() {
-    local target_mk="$BUILD_DIR/include/target.mk"
-    if [ -f "$target_mk" ]; then
-        if grep -q "^DEFAULT_PACKAGES += \$(DEFAULT_PACKAGES.tweak)" "$target_mk"; then
-            sed -i 's/DEFAULT_PACKAGES += $(DEFAULT_PACKAGES.tweak)/# DEFAULT_PACKAGES += $(DEFAULT_PACKAGES.tweak)/g' "$target_mk"
-        fi
+fix_rust_compile_error() {
+    local rust_makefile="$BUILD_DIR/feeds/packages/lang/rust/Makefile"
+    [[ "$REPO_URL" == "https://github.com/padavanonly/immortalwrt-mt798x-6.6.git" &&
+       "$REPO_BRANCH" == "openwrt-24.10-6.6" ]] || return 0
+    [ -f "$rust_makefile" ] || return 0
+
+    sed -i 's/download-ci-llvm=true/download-ci-llvm=false/g' "$rust_makefile"
+
+    local rust_min_version="1.94.1"
+    local rust_package_version
+    local lowest_version
+    rust_package_version=$(sed -n 's/^PKG_VERSION:=//p' "$rust_makefile")
+
+    if [[ "$rust_package_version" == "1.94.0" ]]; then
+        sed -i \
+            -e 's/^PKG_VERSION:=1\.94\.0$/PKG_VERSION:=1.94.1/' \
+            -e 's/^PKG_HASH:=.*/PKG_HASH:=174fce10ce012317ca995810296d8af199318838180b03d68a853e0f02d4b571/' \
+            "$rust_makefile"
+        rust_package_version=$(sed -n 's/^PKG_VERSION:=//p' "$rust_makefile")
+    fi
+
+    lowest_version=$(printf '%s\n' "$rust_min_version" "$rust_package_version" | sort -V | head -n 1)
+    if [[ "$lowest_version" != "$rust_min_version" ]]; then
+        echo "错误：padavanonly 源码需要 Rust $rust_min_version 或更新版本，当前 Rust 包版本为 $rust_package_version" >&2
+        return 1
+    fi
+}
+
+fix_cups_libcups_avahi_depends() {
+    local makefile_path="$(get_custom_feed_worktree_dir)/cups/Makefile"
+
+    # Check if file exists
+    if [ ! -f "$makefile_path" ]; then
+        echo "cups: libcups Makefile not found, skip: $makefile_path"
+        return 0
+    fi
+
+    # Check if both deps already present within the libcups block only
+    if sed -n '/^[[:space:]]*define Package\/libcups[[:space:]]*$/,/^[[:space:]]*endef[[:space:]]*$/p' "$makefile_path" | grep -q "+libavahi-client" && \
+       sed -n '/^[[:space:]]*define Package\/libcups[[:space:]]*$/,/^[[:space:]]*endef[[:space:]]*$/p' "$makefile_path" | grep -q "+libavahi"; then
+        echo "cups: libcups avahi deps already present, skip"
+        return 0
+    fi
+
+    # Use scoped sed to modify DEPENDS only within Package/libcups block
+    sed -i '/^[[:space:]]*define Package\/libcups[[:space:]]*$/,/^[[:space:]]*endef[[:space:]]*$/ {
+        /DEPENDS:=/ s/$/ +libavahi-client +libavahi/
+    }' "$makefile_path"
+
+    echo "cups: added missing avahi deps to Package/libcups"
+    return 0
+}
+
+fix_easytier_lua() {
+    local file_path="$(get_custom_feed_package_dir)/luci-app-easytier/luasrc/model/cbi/easytier.lua"
+    if [ -f "$file_path" ]; then
+        sed -i 's/util.pcdata/xml.pcdata/g' "$file_path"
     fi
 }

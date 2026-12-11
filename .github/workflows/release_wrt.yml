@@ -8,29 +8,33 @@ on:
         required: true
         description: Device Model
         type: choice
-        default: jdcloud_ipq60xx_immwrt
+        default: jdcloud_ipq60xx_libwrt
         options:
           - aliyun_ap8220_immwrt
           - aliyun_ap8220_libwrt
           - cmcc_rax3000m_immwrt
+          - cudy_tr3000_immwrt
           - gemtek_w1701k_immwrt
           - jdcloud_ax6000_immwrt
           - jdcloud_ipq60xx_immwrt_nowifi
           - jdcloud_ipq60xx_immwrt
           - jdcloud_ipq60xx_libwrt
           - link_nn6000v2_immwrt
+          - linksys_mx4x00_immwrt
           - linksys_mx4x00_libwrt
           - n1_immwrt
+          - philips_ly1800_libwrt
           - qihoo_360v6_immwrt
           - redmi_ax5_immwrt
           - redmi_ax6_immwrt
           - redmi_ax6_libwrt
-          - redmi_ax6000_immwrt21
           - zn_m2_immwrt
           - zn_m2_libwrt
           - x64_immwrt
           - supergateway_s20_immwrt
+          - supergateway_s20m_immwrt
           - nokia_040g_immwrt
+          - zte_zx27913x_zwrt
       add_fragments:
         required: false
         description: Add config fragments, comma separated
@@ -64,54 +68,41 @@ jobs:
           sudo -E apt-get clean || true
           df -hT
 
-      - name: Build System Setup
-        run: |
-          sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
-          sudo -E apt -yqq install dos2unix
-          sudo -E apt -yqq install libfuse-dev
-          sudo -E apt -yqq autoremove --purge
-          sudo -E apt -yqq autoclean
-          sudo -E apt -yqq clean
-          sudo -E systemctl daemon-reload
-
       - name: Checkout
         uses: actions/checkout@v7.0.0
 
+      - name: Build System Setup
+        run: sudo bash wrt_core/ci/setup_ci_environment.sh
+
       - name: Set Build Date and Timezone
-        env:
-          RAW_ADD_CONFIG_FRAGMENTS: ${{ inputs.add_fragments }}
-          RAW_REMOVE_CONFIG_FRAGMENTS: ${{ inputs.remove_fragments }}
         run: |
           sudo -E timedatectl set-timezone "Asia/Shanghai"
           export BUILD_DATE=$(TZ=UTC-8 date +"%y.%m.%d_%H.%M.%S")
           echo "BUILD_DATE=$BUILD_DATE" >> $GITHUB_ENV
-          sanitize_cache_key_part() { printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '_'; }
-          echo "ADD_CONFIG_FRAGMENTS_KEY=$(sanitize_cache_key_part "$RAW_ADD_CONFIG_FRAGMENTS")" >> $GITHUB_ENV
-          echo "REMOVE_CONFIG_FRAGMENTS_KEY=$(sanitize_cache_key_part "$RAW_REMOVE_CONFIG_FRAGMENTS")" >> $GITHUB_ENV
           export BUILD_SRC=$(awk -F"=" '/REPO_URL/ {print $NF}' "./wrt_core/compilecfg/${{ inputs.model }}.ini")
           echo "BUILD_SRC=$BUILD_SRC" >> $GITHUB_ENV
 
       - name: Pre Clone
-        run: ./wrt_core/pre_clone_action.sh ${{ inputs.model }}
+        run: ./wrt_core/ci/pre_clone_action.sh ${{ inputs.model }}
 
       - name: Cache Dependencies
         uses: actions/cache@v6.1.0
         with:
           path: |
             ./action_build/.ccache
-            ./action_build/staging_dir
-          key: ${{ matrix.os }}-${{ inputs.model }}-${{ hashFiles('/repo_flag') }}-${{ env.ADD_CONFIG_FRAGMENTS_KEY }}-${{ env.REMOVE_CONFIG_FRAGMENTS_KEY }}-${{ env.BUILD_DATE }}
+            ./action_build/staging_dir/host
+            ./action_build/staging_dir/toolchain-*
+          key: openwrt-build-v1-${{ matrix.os }}-${{ hashFiles('repo_flag') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ${{ matrix.os }}-${{ inputs.model }}-${{ hashFiles('/repo_flag') }}-${{ env.ADD_CONFIG_FRAGMENTS_KEY }}-${{ env.REMOVE_CONFIG_FRAGMENTS_KEY }}-
-            ${{ matrix.os }}-${{ inputs.model }}-${{ hashFiles('/repo_flag') }}-
+            openwrt-build-v1-${{ matrix.os }}-${{ hashFiles('repo_flag') }}-
 
       - name: Refresh the cache
         run: |
-          if [ -d "./action_build/staging_dir" ]; then
-            find "./action_build/staging_dir" -type d -name "stamp" -not -path "*target*" | while read -r dir; do
-                find "$dir" -type f -exec touch {} +
-            done
-          fi
+          for dir in ./action_build/staging_dir/{host,toolchain-*}/stamp; do
+            if [ -d "$dir" ]; then
+              find "$dir" -type f -exec touch {} +
+            fi
+          done
 
       - name: Machine Information (Pre-build)
         run: |
@@ -146,18 +137,18 @@ jobs:
           REMOVE_CONFIG_FRAGMENTS: ${{ inputs.remove_fragments }}
         run: ./build.sh ${{ inputs.model }}
 
-      - name: Get Kernel Verion
+      - name: Get Kernel Version
         run: |
           # 获取内核版本
-          echo "KVER=$(grep -oP "^kernel.*" ./firmware/*.manifest | grep -oP "[4-6]\.[0-9]{1,3}\.[0-9]{1,3}")" >> $GITHUB_ENV
+          KVER=$(awk '$1 == "kernel" && $2 == "-" { split($3, version, /[~+_-]/); print version[1] }' ./firmware/*.manifest | sort -u)
+          if [[ ! "$KVER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid or missing kernel version in firmware manifests: $KVER" >&2
+            exit 1
+          fi
+          echo "KVER=$KVER" >> "$GITHUB_ENV"
 
-      - name: Delete Old Cache
+      - name: Cache Status
         run: |
-          # 获取缓存列表并删除
-          gh cache list --key ${{ matrix.os }}-${{ inputs.model }}-${{ hashFiles('/repo_flag') }}- --json key --jq '.[] | .key' | while read -r key; do
-            gh cache delete "$key"
-          done
-          # 输出缓存状态
           echo "========cache status========"
           echo "ccache: $(du -sh ./action_build/.ccache | cut -f 1)"
           echo "staging: $(du -sh ./action_build/staging_dir | cut -f 1)"
@@ -202,7 +193,7 @@ jobs:
 
           (
             cd ./action_build/bin
-            find . -type f \( -name "kmod*.ipk" -o -name "kmod*.apk" \) -print | sort > "$KMOD_LIST"
+            find . -type f -name "kmod*.${PACKAGE_FORMAT}" -print | sort > "$KMOD_LIST"
           )
 
           if [ ! -s "$KMOD_LIST" ]; then
@@ -239,10 +230,12 @@ jobs:
           echo "云编译发布" > release_body.txt
           echo "源码：${{ env.BUILD_SRC }}" >> release_body.txt
           echo "Kernel: ${{ env.KVER }}" >> release_body.txt
-          echo "WIFI密码: 12345678" >> release_body.txt
+          if [[ "${{ inputs.model }}" != "jdcloud_ipq60xx_immwrt_nowifi" ]]; then
+            echo "无线设置沿用设备源码默认值。" >> release_body.txt
+          fi
           echo "LAN地址: 192.168.1.1" >> release_body.txt
           echo "KMOD归档: ${KMOD_ARCHIVE}" >> release_body.txt
-          echo "插件(apk): " >> release_body.txt
+          echo "插件(${PACKAGE_FORMAT})：" >> release_body.txt
           echo "$(grep -oP "luci-app(-[a-zA-Z0-9]{1,}){1,}" ./firmware/*.manifest | awk -F":" '{print $NF}')"  >> release_body.txt
 
       - name: Release Firmware

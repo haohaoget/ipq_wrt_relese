@@ -68,24 +68,29 @@ GitHub Actions 的手动构建也提供 `add_fragments` 与 `remove_fragments` �
 | 厂商 / 平台 | 设备 | 配置名 |
 | --- | --- | --- |
 | 京东云 | 雅典娜(02)、亚瑟(01)、太乙(07)、AX5(JDC版) | `jdcloud_ipq60xx_immwrt` |
+| 京东云 | IPQ60xx 无 Wi-Fi 版 | `jdcloud_ipq60xx_immwrt_nowifi` |
 | 京东云 | 雅典娜(02)、亚瑟(01)、太乙(07)、AX5(JDC版) - LiBwrt | `jdcloud_ipq60xx_libwrt` |
 | 京东云 | 百里 / AX6000 | `jdcloud_ax6000_immwrt` |
 | 阿里云 | AP8220 | `aliyun_ap8220_immwrt` |
 | 阿里云 | AP8220 - LiBwrt | `aliyun_ap8220_libwrt` |
-| Linksys | MX4200v1、MX4200v2、MX4300 | `linksys_mx4x00_libwrt` |
+| Linksys | MX4200v1、MX4200v2、MX4300、HomeWRK（PPE+NSS） | `linksys_mx4x00_immwrt` |
+| Linksys | MX4200v1、MX4200v2、MX4300、HomeWRK - LiBwrt | `linksys_mx4x00_libwrt` |
 | Link | NN6000v2 | `link_nn6000v2_immwrt` |
 | 奇虎 | 360v6 | `qihoo_360v6_immwrt` |
 | 红米 | AX5 | `redmi_ax5_immwrt` |
 | 红米 | AX6 | `redmi_ax6_immwrt` |
 | 红米 | AX6 - LiBwrt | `redmi_ax6_libwrt` |
-| 红米 | AX6000 | `redmi_ax6000_immwrt21` |
 | CMCC（中国移动） | RAX3000M | `cmcc_rax3000m_immwrt` |
+| Cudy | TR3000 | `cudy_tr3000_immwrt` |
 | 斐讯 | N1 | `n1_immwrt` |
 | 兆能 | M2 | `zn_m2_immwrt` |
 | 兆能 | M2 - LiBwrt | `zn_m2_libwrt` |
 | Gemtek | W1701K | `gemtek_w1701k_immwrt` |
-| SuperGateway | S20系列 | `supergateway_s20_immwrt` |
+| SuperGateway | S20L / S20P | `supergateway_s20_immwrt` |
+| SuperGateway | S20M | `supergateway_s20m_immwrt` |
 | Nokia | XG-040G-MD UBI | `nokia_040g_immwrt` |
+| Philips / SY | LY1800、Y6010 - LiBwrt | `philips_ly1800_libwrt` |
+| ZTE | ZXHN F7015TV3（电信版）- ZWRT | `zte_zx27913x_zwrt` |
 | x86 | X64 | `x64_immwrt` |
 
 示例：
@@ -107,14 +112,15 @@ GitHub Actions 的手动构建也提供 `add_fragments` 与 `remove_fragments` �
 
 构建时会按顺序组合配置：
 
-1. 设备专用 `.config`
-2. `compile_base.config`
-3. `wrt_core/deconfig/fragments/<name>.config` 中的有效配置片段
+1. `wrt_core/deconfig/common/compile_base.config`（始终生效，不可作为 fragment 名传入或移除）
+2. 设备专用 `.config`（可按需用 `=n` 覆盖 `compile_base.config` 中的单项配置）
+3. `wrt_core/deconfig/common/<name>.config` 中的有效配置片段
 
 默认片段由 `compilecfg/*.ini` 的 `CONFIG_FRAGMENTS` 指定：
 
 - 所有设备默认包含 `proxy`。
-- IPQ60xx / IPQ807x 设备默认额外包含 `nss`。
+- 高通无线版按源码使用 `nss`（LiBwrt）或 `nssppe`（VIKINGYFY `owrt`，有线 PPE、无线 NSS）。京东云 nowifi 同样使用 VIKINGYFY 的 `owrt` 分支，保留有线 PPE、QoS 和 LuCI 状态显示。SS-01、CS-02、CS-07 和 Redmi AX5 京东云版均禁用无线，沿用各自的 nowifi 应用清单。
+- `usb` 和 `emmc` 提供各设备共用的驱动和存储工具。Samba 和额外的文件系统按机型选择。例如京东云 IPQ60xx 普通版只在 CS-07 镜像中预装 Samba。
 - 只有已显式选择 Dockerman 或明确适合运行 Docker 的设备默认包含 `docker_deps`，用于预置手动安装 Docker 所需的运行依赖，避免 NAND 空间紧张或无 USB 设备被默认加入 Docker 依赖。
 
 `ADD_CONFIG_FRAGMENTS` 会在默认片段后追加，`REMOVE_CONFIG_FRAGMENTS` 会从最终片段中移除对应配置片段。移除只表示“不追加这个 fragment”，不会反向修改设备 `.config` 或 `compile_base.config` 中已经写明的配置。
@@ -127,6 +133,10 @@ GitHub Actions 的手动构建也提供 `add_fragments` 与 `remove_fragments` �
 https://github.com/kenzok8/small-package.git
 ```
 
+HomeProxy、sing-box 和 WolUltra 取自 VIKINGYFY/packages，TCPing、xray-core 和 xray-plugin 取自 Passwall 软件包仓库。AdGuardHome 的 LuCI 包保留其 Git 版本信息。CUPS 的依赖修正在最终 feeds 索引更新前完成。
+
+默认主题为 Argon，无线初始化沿用各设备源码。Cudy TR3000 和 S20M 使用 Padavan 的 IPK 与原生软件源，其余配置使用 APK。`build.sh` 根据 `make defconfig` 的结果调用 `install_apk_distfeeds`，为 APK 固件写入 VSEAN 镜像、Fantastic Packages 25.12 软件源及公钥。CI 使用同一结果标注产物与发布说明。
+
 相关增删和同步逻辑位于 `wrt_core/update.sh` 编排的 `wrt_core/modules/` 静态阶段。配置片段只选择 Kconfig，不负责 clone 仓库、修改 feeds 或安装 feeds。
 
 ## 8. 项目结构说明
@@ -135,12 +145,15 @@ https://github.com/kenzok8/small-package.git
 - `firmware/`：完整构建后的固件输出目录，由脚本自动创建和刷新。
 - `wrt_core/build_container.sh`：容器内构建入口。
 - `wrt_core/update.sh`：源码更新、feeds 调整、软件包同步和补丁应用主流程。
-- `wrt_core/pre_clone_action.sh`：GitHub Actions 预克隆辅助脚本。
+- `wrt_core/ci/`：GitHub Actions 环境初始化与预克隆入口。
 - `wrt_core/compilecfg/`：设备构建元信息 `.ini`。
-- `wrt_core/deconfig/`：设备和共享默认配置 `.config`。
-- `wrt_core/deconfig/fragments/`：可组合配置片段。
-- `wrt_core/modules/`：模块化脚本，包括仓库准备、网络重试、feeds/custom_feed、源码修正、LuCI 修正、服务修正、验证、Docker、CUPS 等静态职责模块。
-- `wrt_core/patches/`：补丁、默认设置、Wi-Fi 初始化、NSS 诊断、PBR 规则和其他构建时注入文件。
+- `wrt_core/deconfig/`：设备配置；`common/` 统一保存共享基础配置（`compile_base.config`）及可组合配置片段（`usb`、`emmc`、`nss`、`nssppe`、`docker_deps`、`proxy`）。
+- `wrt_core/modules/`：按源码同步、目标平台、feed 包、LuCI、服务和 Netfilter 分类的函数模块；`lib/` 提供共享辅助函数。`update.sh` 保持显式阶段顺序，配置钩子分别在 `make defconfig` 前后执行。
+- `wrt_core/patches/`：应用到上游源码的补丁文件。
+- `wrt_core/files/`：运行时文件，分为 `uci-defaults/`、`init.d/`、`sbin/`、`pbr/` 和 `misc/`。
+- `wrt_core/assets/`：保留离线可用性的 Lucky 二进制归档。
+
+`x64_immwrt` 使用 `imm-x64/`，`zn_m2_libwrt` 使用 `libwrt/`。已有旧构建目录不会自动迁移或删除；启用新目录后会重新准备源码。
 
 ## 9. OAF（应用过滤）功能使用说明
 

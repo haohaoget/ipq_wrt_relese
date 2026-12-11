@@ -1,115 +1,5 @@
 #!/usr/bin/env bash
-# 服务包与运行时默认配置修正。
-
-update_adguardhome() {
-    local adguardhome_dir="$(get_custom_feed_package_dir)/luci-app-adguardhome"
-    local repo_url="https://github.com/ZqinKing/luci-app-adguardhome.git"
-
-    echo "正在更新 luci-app-adguardhome..."
-    rm -rf "$adguardhome_dir" 2>/dev/null
-
-    if ! git_retry clone --depth 1 "$repo_url" "$adguardhome_dir"; then
-        echo "错误：从 $repo_url 克隆 luci-app-adguardhome 仓库失败" >&2
-        exit 1
-    fi
-}
-
-
-set_custom_task() {
-    local sh_dir="$BUILD_DIR/package/base-files/files/etc/init.d"
-    cat <<'EOF' >"$sh_dir/custom_task"
-#!/bin/sh /etc/rc.common
-START=99
-
-boot() {
-    sed -i '/drop_caches/d' /etc/crontabs/root
-    echo "15 3 * * * sync && echo 3 > /proc/sys/vm/drop_caches" >>/etc/crontabs/root
-
-    sed -i '/wireguard_watchdog/d' /etc/crontabs/root
-
-    local wg_ifname=$(wg show | awk '/interface/ {print $2}')
-
-    if [ -n "$wg_ifname" ]; then
-        echo "*/15 * * * * /usr/bin/wireguard_watchdog" >>/etc/crontabs/root
-        uci set system.@system[0].cronloglevel='9'
-        uci commit system
-        /etc/init.d/cron restart
-    fi
-
-    crontab /etc/crontabs/root
-}
-EOF
-    chmod +x "$sh_dir/custom_task"
-}
-
-
-install_apk_distfeeds() {
-    local emortal_def_dir="$BUILD_DIR/package/emortal/default-settings"
-    local distfeeds_list="$emortal_def_dir/files/99-distfeeds.list"
-    local customfeeds_list="$emortal_def_dir/files/99-customfeeds.list"
-    local default_settings_file="$emortal_def_dir/files/99-default-settings"
-
-    if [ -d "$emortal_def_dir" ]; then
-        # 1. 生成官方源列表 (带 aarch64_cortex-a53 占位符，首次开机会被动态替换)
-        cat <<'EOF' >"$distfeeds_list"
-# openwrt_base
-https://mirrors.vsean.net/openwrt/snapshots/packages/aarch64_cortex-a53/base/packages.adb
-# openwrt_luci
-https://mirrors.vsean.net/openwrt/snapshots/packages/aarch64_cortex-a53/luci/packages.adb
-# openwrt_packages
-https://mirrors.vsean.net/openwrt/snapshots/packages/aarch64_cortex-a53/packages/packages.adb
-# openwrt_routing
-https://mirrors.vsean.net/openwrt/snapshots/packages/aarch64_cortex-a53/routing/packages.adb
-# openwrt_telephony
-https://mirrors.vsean.net/openwrt/snapshots/packages/aarch64_cortex-a53/telephony/packages.adb
-EOF
-
-        # 2. 生成第三方扩展源列表
-        cat <<'EOF' >"$customfeeds_list"
-https://fantastic-packages.github.io/releases/25.12/packages/aarch64_cortex-a53/packages/packages.adb
-EOF
-
-        # 3. 下载第三方源的公钥证书并重命名为 pem 格式，放入 files 目录
-        local pubkey_url="https://fantastic-packages.github.io/releases/25.12/20241123170031.pub"
-        local dest_pem="$emortal_def_dir/files/fantastic-packages.pem"
-        echo "正在下载 fantastic-packages 公钥..."
-        if command -v curl >/dev/null 2>&1; then
-            # 利用 curl 自身的重试机制辅助下载
-            curl -sSL --retry 3 -o "$dest_pem" "$pubkey_url"
-        else
-            wget -qO "$dest_pem" "$pubkey_url"
-        fi
-
-        if [ -s "${dest_pem}" ]; then
-            echo "APK 软件源及公钥注入成功！将随 files/ 目录直接合并至目标固件中。"
-        else
-            echo "警告：公钥下载失败，请检查构建宿主机的网络连接。"
-        fi
-
-        # 4. 修改 Makefile，将文件拷贝到构建镜像的临时和对应目录
-        # 公钥直接安装到 /etc/apk/keys/；源列表暂时放在 /etc/ 防止编译冲突
-        sed -i "/define Package\/default-settings\/install/a\\
-\\t\$(INSTALL_DIR) \$(1)/etc \$(1)/etc/apk/keys\\n\
-\\t\$(INSTALL_DATA) ./files/99-distfeeds.list \$(1)/etc/99-distfeeds.list\\n\
-\\t\$(INSTALL_DATA) ./files/99-customfeeds.list \$(1)/etc/99-customfeeds.list\\n\
-\\t\$(INSTALL_DATA) ./files/fantastic-packages.pem \$(1)/etc/apk/keys/fantastic-packages.pem\\n" "$emortal_def_dir/Makefile"
-
-        # 5. 在 99-default-settings (首次启动脚本) 中注入动态架构替换逻辑
-        # 读取 /etc/apk/arch，将占位符替换为真实架构，然后覆盖到 APK 的配置目录
-        sed -i "/exit 0/i\\
-[ -f '/etc/apk/arch' ] && APK_ARCH=\$(cat /etc/apk/arch)\\n\
-mkdir -p /etc/apk/repositories.d\\n\
-if [ -f '/etc/99-distfeeds.list' ]; then\\n\
-\\tsed \"s/aarch64_cortex-a53/\${APK_ARCH}/g\" '/etc/99-distfeeds.list' > '/etc/apk/repositories.d/distfeeds.list'\\n\
-\\trm -f '/etc/99-distfeeds.list'\\n\
-fi\\n\
-if [ -f '/etc/99-customfeeds.list' ]; then\\n\
-\\tsed \"s/aarch64_cortex-a53/\${APK_ARCH}/g\" '/etc/99-customfeeds.list' > '/etc/apk/repositories.d/customfeeds.list'\\n\
-\\trm -f '/etc/99-customfeeds.list'\\n\
-fi\\n" "$default_settings_file"
-    fi
-}
-
+# 已安装服务包与运行配置修正。
 
 update_script_priority() {
     local qca_drv_path="$BUILD_DIR/package/feeds/nss_packages/qca-nss-drv/files/qca-nss-drv.init"
@@ -127,7 +17,6 @@ update_script_priority() {
         sed -i 's/START=.*/START=94/g' "$mosdns_path"
     fi
 }
-
 
 update_geoip() {
     local geodata_path="$(get_custom_feed_package_dir)/v2ray-geodata/Makefile"
@@ -154,15 +43,6 @@ update_geoip() {
         fi
     fi
 }
-
-
-fix_easytier_lua() {
-    local file_path="$(get_custom_feed_package_dir)/luci-app-easytier/luasrc/model/cbi/easytier.lua"
-    if [ -f "$file_path" ]; then
-        sed -i 's/util.pcdata/xml.pcdata/g' "$file_path"
-    fi
-}
-
 
 fix_easytier_firewall() {
     local package_dir="$(get_custom_feed_package_dir)/luci-app-easytier"
@@ -221,198 +101,37 @@ fix_easytier_firewall() {
     echo "已安装 EasyTier PPE 防火墙修复：$package_dir"
 }
 
-
-fix_openssl_ktls() {
-    local config_in="$BUILD_DIR/package/libs/openssl/Config.in"
-    if [ -f "$config_in" ]; then
-        echo "正在更新 OpenSSL kTLS 配置..."
-        sed -i 's/select PACKAGE_kmod-tls/depends on PACKAGE_kmod-tls/g' "$config_in"
-        sed -i '/depends on PACKAGE_kmod-tls/a\\tdefault y if PACKAGE_kmod-tls' "$config_in"
-    fi
-}
-
-
-fix_opkg_check() {
-    local patch_file="$BASE_PATH/patches/001-fix-provides-version-parsing.patch"
-    local opkg_dir="$BUILD_DIR/package/system/opkg"
-    if [ -f "$patch_file" ]; then
-        install -Dm644 "$patch_file" "$opkg_dir/patches/001-fix-provides-version-parsing.patch"
-    fi
-}
-
-
-netfilter_kmod_clash_include_fixed() {
-    local include_netfilter_mk="$1"
-
-    grep -q 'CONFIG_IP_NF_IPTABLES_LEGACY, $(P_V4)ip_tables, ge 6.12' "$include_netfilter_mk" && \
-        grep -q 'CONFIG_IP6_NF_IPTABLES_LEGACY, $(P_V6)ip6_tables, ge 6.12' "$include_netfilter_mk" && \
-        grep -q 'CONFIG_IP_NF_IPTABLES_LEGACY, xt_standard ipt_icmp xt_tcp xt_udp xt_comment xt_set xt_SET, ge 6.12' "$include_netfilter_mk" && \
-        grep -q 'CONFIG_IP6_NF_IPTABLES_LEGACY, ip6t_icmp6, ge 6.12' "$include_netfilter_mk"
-}
-
-
-fix_netfilter_kmod_clash() {
-    local include_netfilter_mk="$BUILD_DIR/include/netfilter.mk"
-    local netfilter_mk="$BUILD_DIR/package/kernel/linux/modules/netfilter.mk"
-
-    if [ ! -f "$include_netfilter_mk" ]; then
-        echo "Netfilter include file not found: $include_netfilter_mk" >&2
-        return 1
-    fi
-
-    if [ ! -f "$netfilter_mk" ]; then
-        echo "Netfilter makefile not found: $netfilter_mk" >&2
-        return 1
-    fi
-
-    if netfilter_kmod_clash_include_fixed "$include_netfilter_mk" && \
-       grep -q 'DEPENDS:=+(!(LINUX_6_12||LINUX_6_18)):kmod-iptables' "$netfilter_mk"; then
-        echo "Netfilter kmod clash workaround already applied"
-        return 0
-    fi
-
-    if grep -q '$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT,CONFIG_IP_NF_IPTABLES, $(P_V4)ip_tables),))' "$include_netfilter_mk"; then
-        echo "Updating NF_IPT mapping for Linux 6.12/6.18..."
-        sed -i 's@$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT,CONFIG_IP_NF_IPTABLES, $(P_V4)ip_tables),))@$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT,CONFIG_IP_NF_IPTABLES, $(P_V4)ip_tables, lt 6.12),))@' "$include_netfilter_mk"
-        sed -i '/CONFIG_IP_NF_IPTABLES, $(P_V4)ip_tables, lt 6\.12)/a$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT,CONFIG_IP_NF_IPTABLES_LEGACY, $(P_V4)ip_tables, ge 6.12),))' "$include_netfilter_mk"
-    fi
-
-    if grep -q '$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_CORE,CONFIG_IP_NF_IPTABLES, xt_standard ipt_icmp xt_tcp xt_udp xt_comment xt_set xt_SET)))' "$include_netfilter_mk"; then
-        echo "Updating IPT_CORE userland mapping for Linux 6.12/6.18..."
-        sed -i 's@$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_CORE,CONFIG_IP_NF_IPTABLES, xt_standard ipt_icmp xt_tcp xt_udp xt_comment xt_set xt_SET)))@$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_CORE,CONFIG_IP_NF_IPTABLES, xt_standard ipt_icmp xt_tcp xt_udp xt_comment xt_set xt_SET, lt 6.12)))@' "$include_netfilter_mk"
-        sed -i '/CONFIG_IP_NF_IPTABLES, xt_standard ipt_icmp xt_tcp xt_udp xt_comment xt_set xt_SET, lt 6\.12))/a$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_CORE,CONFIG_IP_NF_IPTABLES_LEGACY, xt_standard ipt_icmp xt_tcp xt_udp xt_comment xt_set xt_SET, ge 6.12)))' "$include_netfilter_mk"
-    fi
-
-    if grep -q '$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT6,CONFIG_IP6_NF_IPTABLES, $(P_V6)ip6_tables),))' "$include_netfilter_mk"; then
-        echo "Updating NF_IPT6 mapping for Linux 6.12/6.18..."
-        sed -i 's@$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT6,CONFIG_IP6_NF_IPTABLES, $(P_V6)ip6_tables),))@$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT6,CONFIG_IP6_NF_IPTABLES, $(P_V6)ip6_tables, lt 6.12),))@' "$include_netfilter_mk"
-        sed -i '/CONFIG_IP6_NF_IPTABLES, $(P_V6)ip6_tables, lt 6\.12)/a$(eval $(if $(NF_KMOD),$(call nf_add,NF_IPT6,CONFIG_IP6_NF_IPTABLES_LEGACY, $(P_V6)ip6_tables, ge 6.12),))' "$include_netfilter_mk"
-    fi
-
-    if grep -q '$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_IPV6,CONFIG_IP6_NF_IPTABLES, ip6t_icmp6)))' "$include_netfilter_mk"; then
-        echo "Updating IPT_IPV6 userland mapping for Linux 6.12/6.18..."
-        sed -i 's@$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_IPV6,CONFIG_IP6_NF_IPTABLES, ip6t_icmp6)))@$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_IPV6,CONFIG_IP6_NF_IPTABLES, ip6t_icmp6, lt 6.12)))@' "$include_netfilter_mk"
-        sed -i '/CONFIG_IP6_NF_IPTABLES, ip6t_icmp6, lt 6\.12))/a$(eval $(if $(NF_KMOD),,$(call nf_add,IPT_IPV6,CONFIG_IP6_NF_IPTABLES_LEGACY, ip6t_icmp6, ge 6.12)))' "$include_netfilter_mk"
-    fi
-
-    if grep -q 'DEPENDS:=+!LINUX_6_12:kmod-iptables' "$netfilter_mk"; then
-        echo "Applying netfilter kmod clash workaround for Linux 6.12/6.18..."
-        sed -i 's/DEPENDS:=+!LINUX_6_12:kmod-iptables/DEPENDS:=+(!(LINUX_6_12||LINUX_6_18)):kmod-iptables/' "$netfilter_mk"
-    fi
-
-    if grep -q 'DEPENDS:=+(!LINUX_6_12&&!LINUX_6_18):kmod-iptables' "$netfilter_mk"; then
-        echo "Normalizing netfilter kmod clash workaround expression..."
-        sed -i 's/DEPENDS:=+(!LINUX_6_12\&\&!LINUX_6_18):kmod-iptables/DEPENDS:=+(!(LINUX_6_12||LINUX_6_18)):kmod-iptables/' "$netfilter_mk"
-    fi
-
-    if grep -q 'DEPENDS:=+kmod-iptables' "$netfilter_mk"; then
-        echo "Applying netfilter kmod clash workaround for Linux 6.12/6.18..."
-        sed -i 's/DEPENDS:=+kmod-iptables/DEPENDS:=+(!(LINUX_6_12||LINUX_6_18)):kmod-iptables/' "$netfilter_mk"
-    fi
-
-    if grep -q 'DEPENDS:=+(!(LINUX_6_12||LINUX_6_18)):kmod-iptables' "$netfilter_mk"; then
-        if netfilter_kmod_clash_include_fixed "$include_netfilter_mk"; then
-            return 0
-        fi
-
-        echo "Netfilter include clash workaround target not found in $include_netfilter_mk" >&2
-        return 1
-    fi
-
-    if netfilter_kmod_clash_include_fixed "$include_netfilter_mk"; then
-        echo "Netfilter kmod-iptables dependency target not present; include workaround already applied"
-        return 0
-    fi
-
-    echo "Netfilter kmod clash workaround target not found in $netfilter_mk" >&2
-    return 1
-}
-
-
 install_pbr_cmcc() {
     local pbr_pkg_dir="$BUILD_DIR/package/feeds/packages/pbr"
-    local pbr_dir="$pbr_pkg_dir/files/usr/share/pbr"
-    local pbr_conf="$pbr_pkg_dir/files/etc/config/pbr"
-    local pbr_makefile="$pbr_pkg_dir/Makefile"
+    [[ -d "$pbr_pkg_dir" ]] || return 0
 
-    if [ -d "$pbr_pkg_dir" ]; then
-        echo "正在安装 PBR CMCC 配置文件..."
-        install -Dm644 "$BASE_PATH/patches/pbr.user.cmcc" "$pbr_dir/pbr.user.cmcc"
-        install -Dm644 "$BASE_PATH/patches/pbr.user.cmcc6" "$pbr_dir/pbr.user.cmcc6"
-        echo "正在安装 PBR fwmark 配置文件..."
-        install -Dm644 "$BASE_PATH/patches/pbr.user.fwmark" "$pbr_dir/pbr.user.fwmark"
+    local makefile="$pbr_pkg_dir/Makefile"
+    local config="$pbr_pkg_dir/files/etc/config/pbr"
+    local source rule
+    for source in "$BASE_PATH/files/pbr/pbr.user.cmcc6" "$BASE_PATH/files/pbr/pbr.user.cmcc" \
+                  "$BASE_PATH/patches/pbr.user.fwmark"; do
+        rule=${source##*/}
+        install -Dm644 "$source" "$pbr_pkg_dir/files/usr/share/pbr/$rule" || return 1
 
-        if [ -f "$pbr_makefile" ]; then
-            if ! grep -q "pbr.user.cmcc" "$pbr_makefile"; then
-                echo "正在修改 PBR Makefile 添加安装规则..."
-                sed -i '/pbr.user.netflix.*\$(1)/a\
-	$(INSTALL_DATA) ./files/usr/share/pbr/pbr.user.fwmark $(1)/usr/share/pbr/pbr.user.fwmark\
-	$(INSTALL_DATA) ./files/usr/share/pbr/pbr.user.cmcc $(1)/usr/share/pbr/pbr.user.cmcc\
-	$(INSTALL_DATA) ./files/usr/share/pbr/pbr.user.cmcc6 $(1)/usr/share/pbr/pbr.user.cmcc6' "$pbr_makefile"
+        if [[ -f "$makefile" ]] && ! grep -Fq "./files/usr/share/pbr/$rule " "$makefile"; then
+            sed -i "/pbr\\.user\\.netflix.*\\\$(1)/a\\\t\$(INSTALL_DATA) ./files/usr/share/pbr/$rule \$(1)/usr/share/pbr/$rule" "$makefile" || return 1
+            if ! grep -Fq "./files/usr/share/pbr/$rule " "$makefile"; then
+                echo "错误：未能在 PBR Makefile 中定位 pbr.user.netflix 安装锚点" >&2
+                return 1
             fi
         fi
-    fi
 
-    if [ -f "$pbr_conf" ]; then
-        if ! grep -q "pbr.user.cmcc" "$pbr_conf"; then
-            echo "正在添加 PBR CMCC 配置条目..."
-            sed -i "/option path '\/usr\/share\/pbr\/pbr.user.netflix'/,/option enabled '0'/{
+        if [[ -f "$config" ]] && ! grep -Fq "option path '/usr/share/pbr/$rule'" "$config"; then
+            sed -i "/option path '\\/usr\\/share\\/pbr\\/pbr\\.user\\.netflix\\(\\.uc\\)\\?'/,/option enabled '0'/{
                 /option enabled '0'/a\\
-\\
-config include\\
-	option path '/usr/share/pbr/pbr.user.fwmark'\\
-	option enabled '0'\\
-\\
-config include\\
-	option path '/usr/share/pbr/pbr.user.cmcc'\\
-	option enabled '0'\\
-\\
-config include\\
-	option path '/usr/share/pbr/pbr.user.cmcc6'\\
-	option enabled '0'
-            }" "$pbr_conf"
+\\nconfig include\\n\\toption path '/usr/share/pbr/$rule'\\n\\toption enabled '0'
+            }" "$config" || return 1
+            if ! grep -Fq "option path '/usr/share/pbr/$rule'" "$config"; then
+                echo "错误：未能在 PBR 默认配置中定位 pbr.user.netflix(.uc) 锚点" >&2
+                return 1
+            fi
         fi
-    fi
-}
-
-
-fix_pbr_ip_forward() {
-    local pbr_pkg_dir="$BUILD_DIR/package/feeds/packages/pbr"
-    local pbr_init_script="$pbr_pkg_dir/files/etc/init.d/pbr"
-
-    if [ ! -d "$pbr_pkg_dir" ]; then
-        echo "PBR package directory not found: $pbr_pkg_dir"
-        return 1
-    fi
-
-    if [ ! -f "$pbr_init_script" ]; then
-        echo "PBR init script not found: $pbr_init_script"
-        return 1
-    fi
-
-    # 已包含 enabled 判断时无需重复修正。
-    if grep -q '\[ -n "$enabled" \] && \[ -n "$strict_enforcement" \]' "$pbr_init_script"; then
-        echo "PBR IP Forward fix already applied"
-        return 0
-    fi
-
-    # 上游代码已变化时直接跳过。
-    if ! grep -q '\[ -n "$strict_enforcement" \] && \[ "$(cat /proc/sys/net/ipv4/ip_forward)"' "$pbr_init_script"; then
-        echo "PBR IP Forward: 未找到需要修复的代码，可能上游已修复或此版本无此问题"
-        return 0
-    fi
-
-    echo "正在应用 PBR IP Forward 修复..."
-    # strict_enforcement 生效前先确认 pbr 已启用。
-    sed -i 's/\[ -n "\$strict_enforcement" \] && \[ "\$(cat \/proc\/sys\/net\/ipv4\/ip_forward)"/\[ -n "\$enabled" \] \&\& \[ -n "\$strict_enforcement" \] \&\& \[ "\$(cat \/proc\/sys\/net\/ipv4\/ip_forward)"/' "$pbr_init_script"
-
-    if grep -q '\[ -n "$enabled" \] && \[ -n "$strict_enforcement" \]' "$pbr_init_script"; then
-        echo "PBR IP Forward 修复应用成功"
-        return 0
-    else
-        echo "修复应用失败：未找到预期的修复内容"
-        return 1
-    fi
+    done
 }
 
 fix_quectel_cm() {
@@ -443,7 +162,6 @@ PKG_MIRROR_HASH:=skip' "$makefile_path"
         sed -i 's/project(quectel-CM)$/project(quectel-CM) /' "$cmake_patch_path"
     fi
 }
-
 
 set_nginx_default_config() {
     local nginx_config_path="$BUILD_DIR/feeds/packages/net/nginx-util/files/nginx.config"
@@ -493,7 +211,6 @@ EOF
     fi
 }
 
-
 update_uwsgi_limit_as() {
     local cgi_io_ini="$BUILD_DIR/feeds/packages/net/uwsgi/files-luci-support/luci-cgi_io.ini"
     local webui_ini="$BUILD_DIR/feeds/packages/net/uwsgi/files-luci-support/luci-webui.ini"
@@ -507,20 +224,36 @@ update_uwsgi_limit_as() {
     fi
 }
 
+update_nginx_ubus_module() {
+    local makefile_path="$BUILD_DIR/feeds/packages/net/nginx/Makefile"
+    local source_date="2024-03-02"
+    local source_version="564fa3e9c2b04ea298ea659b793480415da26415"
+    local mirror_hash="92c9ab94d88a2fe8d7d1e8a15d15cfc4d529fdc357ed96d22b65d5da3dd24d7f"
+
+    if [ -f "$makefile_path" ]; then
+        sed -i "s/SOURCE_DATE:=2020-09-06/SOURCE_DATE:=$source_date/g" "$makefile_path"
+        sed -i "s/SOURCE_VERSION:=b2d7260dcb428b2fb65540edb28d7538602b4a26/SOURCE_VERSION:=$source_version/g" "$makefile_path"
+        sed -i "s/MIRROR_HASH:=515bb9d355ad80916f594046a45c190a68fb6554d6795a54ca15cab8bdd12fda/MIRROR_HASH:=$mirror_hash/g" "$makefile_path"
+        echo "已更新 nginx-mod-ubus 模块的 SOURCE_DATE, SOURCE_VERSION 和 MIRROR_HASH。"
+    else
+        echo "错误：未找到 $makefile_path 文件，无法更新 nginx-mod-ubus 模块。" >&2
+    fi
+}
+
 remove_dhcp_lan() {
     # 定义目标文件路径
     local conf_file="$BUILD_DIR/package/network/services/dnsmasq/files/dhcp.conf"
-    
+
     # 检查文件是否存在，防止路径错误导致报错
     if [ -f "$conf_file" ]; then
         # 使用 sed 进行正则匹配并原地修改 (-i)
         # 使用 | 作为 sed 的分隔符，避免和路径中的 / 冲突
         # ^[[:space:]]* 匹配行首可能存在的任意空格或制表符（Tab）
         # #& 表示在匹配到的完整内容前加上 #
-        
+
         sed -i "s|^[[:space:]]*option local[[:space:]]*'/lan/'|#&|" "$conf_file"
         sed -i "s|^[[:space:]]*option domain[[:space:]]*'lan'|#&|" "$conf_file"
-        
+
         echo "✅ 成功注释 $conf_file 中的 local 和 domain 选项"
     fi
 }
@@ -544,4 +277,3 @@ fix_nikki() {
     sed -i '/call GoBinPackage/d' "${MAKEFILE}"
     echo "✅ nikki Makefile 修复完成!"
 }
-

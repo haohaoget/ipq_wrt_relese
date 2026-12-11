@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install_feeds 前的软件包源码替换与补齐。
+# 上游源码与单包仓库同步。
 
 update_golang() {
     if [[ -d ./feeds/packages/lang/golang ]]; then
@@ -11,7 +11,6 @@ update_golang() {
         fi
     fi
 }
-
 
 check_default_settings() {
     local settings_dir="$BUILD_DIR/package/emortal/default-settings"
@@ -34,7 +33,6 @@ check_default_settings() {
         fi
     fi
 }
-
 
 add_ax6600_led() {
     local athena_led_dir="$BUILD_DIR/package/emortal/luci-app-athena-led"
@@ -89,7 +87,7 @@ update_tailscale() {
 
     if [ ! -x "$upx_path" ]; then
         mkdir -p "$upx_dir"
-        
+
         # 检查系统全局是否已经安装了 upx
         if ! command -v upx &> /dev/null; then
             echo "系统未安装 upx, 正在尝试通过 apt-get 自动安装..."
@@ -97,7 +95,7 @@ update_tailscale() {
             sudo apt-get update -y || true
             sudo apt-get install -y upx-ucl
         fi
-        
+
         # 找到系统 upx 的绝对路径，并建立 Makefile 需要的软链接
         local sys_upx=$(command -v upx)
         if [ -n "$sys_upx" ]; then
@@ -110,10 +108,10 @@ update_tailscale() {
         echo "✔ UPX 工具已就绪 ($upx_path)"
     fi
 
-    # 使用GuNanOvO/openwrt-tailscale的tailscale 
+    # 使用GuNanOvO/openwrt-tailscale的tailscale
     local repo_url="https://github.com/GuNanOvO/openwrt-tailscale.git"
     # tailscale 路径
-    local target_dir="$BUILD_DIR/package/tailscale" 
+    local target_dir="$BUILD_DIR/package/tailscale"
     # 源码在大仓库里的实际相对路径
     local sub_dir="package/tailscale"
     # 设置一个临时克隆目录
@@ -127,7 +125,7 @@ update_tailscale() {
     fi
 
     echo "正在使用稀疏克隆(sparse-checkout)拉取最新版 tailscale..."
-    
+
     # 初始化并拉取仓库的骨架（不下载具体文件，极速）
     rm -rf "$tmp_dir"
     if ! git clone --depth 1 --filter=blob:none --sparse "$repo_url" "$tmp_dir"; then
@@ -147,7 +145,7 @@ update_tailscale() {
     fi
     # 清除临时文件夹的残留
     rm -rf "$tmp_dir"
-    
+
     echo "tailscale 更新完成！"
 }
 
@@ -257,7 +255,7 @@ add_smart_srun() {
     local smart_srun_dir="$BUILD_DIR/package/smart-srun"
     local repo_url="https://github.com/matthewlu070111/smart-srun.git"
     local target_version="2.0.2"
-    
+
     rm -rf "$smart_srun_dir" 2>/dev/null
     echo "正在添加 smart-srun..."
     if ! git clone --depth 1 "$repo_url" "$smart_srun_dir"; then
@@ -289,7 +287,6 @@ add_timecontrol() {
     fi
 }
 
-
 update_smartdns() {
     local SMARTDNS_REPO="https://github.com/ZqinKing/openwrt-smartdns.git"
     local SMARTDNS_DIR="$BUILD_DIR/feeds/packages/net/smartdns"
@@ -314,7 +311,6 @@ update_smartdns() {
     fi
 }
 
-
 update_mwan3_fw4() {
     local mwan3_repo="https://github.com/dl12345/mwan3.git"
     local luci_app_mwan3_repo="https://github.com/dl12345/luci-app-mwan3.git"
@@ -337,7 +333,6 @@ update_mwan3_fw4() {
         exit 1
     fi
 }
-
 
 update_diskman() {
     local path="$BUILD_DIR/feeds/luci/applications/luci-app-diskman"
@@ -368,7 +363,6 @@ update_diskman() {
     fi
 }
 
-
 _sync_luci_lib_docker() {
     local lib_path="$BUILD_DIR/feeds/luci/libs/luci-lib-docker"
     local repo_url="https://github.com/lisaac/luci-lib-docker.git"
@@ -391,16 +385,12 @@ _sync_luci_lib_docker() {
 
         mv collections/luci-lib-docker ../luci-lib-docker || return
         cd .. || return
-        # 处理 luci-lib-docker 版本号中的 'v' 前缀
-        if [ -f "$BUILD_DIR/feeds/luci/libs/luci-lib-docker/Makefile" ]; then
-            sed -i 's/PKG_VERSION:=v/PKG_VERSION:=/g' "$BUILD_DIR/feeds/luci/libs/luci-lib-docker/Makefile"
-        fi
+        sed -i 's/^PKG_VERSION:=v/PKG_VERSION:=/' "$lib_path/Makefile"
         \rm -rf luci-lib-docker-tmp
         cd "$BUILD_DIR"
         echo "luci-lib-docker 同步完成"
     fi
 }
-
 
 update_dockerman() {
     local path="$BUILD_DIR/feeds/luci/applications/luci-app-dockerman"
@@ -429,214 +419,61 @@ update_dockerman() {
         \rm -rf dockerman
         cd "$BUILD_DIR"
 
-        if declare -F docker_stack_sync_dockerman_nftables_compat >/dev/null 2>&1; then
-            docker_stack_sync_dockerman_nftables_compat "$BUILD_DIR" "0" || return 1
-        fi
-
-        # 处理 dockerman 版本号中的 'v' 前缀
-        if [ -f "$path/Makefile" ]; then
-            sed -i 's/PKG_VERSION:=v/PKG_VERSION:=/g' "$path/Makefile"
-        fi
-
+        sed -i 's/^PKG_VERSION:=v/PKG_VERSION:=/' "$path/Makefile"
         echo "dockerman 更新完成"
     fi
 }
 
+fix_miniupnpd() {
+    local miniupnpd_dir="$BUILD_DIR/feeds/packages/net/miniupnpd"
+    local patch_file="999-change-default-leaseduration.patch"
+    local upstream_repo="https://github.com/immortalwrt/packages.git"
+    local upstream_branch="openwrt-25.12"
 
-add_quickfile() {
-    local repo_url="https://github.com/sbwml/luci-app-quickfile.git"
-    local target_dir="$BUILD_DIR/package/emortal/quickfile"
-    if [ -d "$target_dir" ]; then
-        rm -rf "$target_dir"
-    fi
-    echo "正在添加 luci-app-quickfile..."
-    if ! git_retry clone --depth 1 "$repo_url" "$target_dir"; then
-        echo "错误：从 $repo_url 克隆 luci-app-quickfile 仓库失败" >&2
-        exit 1
-    fi
+    if [ -d "$miniupnpd_dir" ] && [ -f "$BASE_PATH/patches/$patch_file" ]; then
+        if ! sync_sparse_packages_to_feed_dir \
+            "$upstream_repo" \
+            "$upstream_branch" \
+            "$BUILD_DIR/feeds/packages" \
+            "immortalwrt/packages" \
+            "net/miniupnpd"; then
+            echo "错误：同步 miniupnpd 到 $upstream_branch 分支失败" >&2
+            return 1
+        fi
 
-    local makefile_path="$target_dir/quickfile/Makefile"
-    if [ -f "$makefile_path" ]; then
-        sed -i '/\t\$(INSTALL_BIN) \$(PKG_BUILD_DIR)\/quickfile-\$(ARCH_PACKAGES)/c\
-\tif [ "\$(ARCH_PACKAGES)" = "x86_64" ]; then \\\
-\t\t\$(INSTALL_BIN) \$(PKG_BUILD_DIR)\/quickfile-x86_64 \$(1)\/usr\/bin\/quickfile; \\\
-\telse \\\
-\t\t\$(INSTALL_BIN) \$(PKG_BUILD_DIR)\/quickfile-aarch64_generic \$(1)\/usr\/bin\/quickfile; \\\
-\tfi' "$makefile_path"
+        install -Dm644 "$BASE_PATH/patches/$patch_file" "$miniupnpd_dir/patches/$patch_file"
     fi
 }
 
+update_pbr() {
+    local pbr_dir="$BUILD_DIR/feeds/packages/net/pbr"
+    local luci_pbr_dir="$BUILD_DIR/feeds/luci/applications/luci-app-pbr"
+    local pbr_repo="https://github.com/openwrt/packages.git"
+    local luci_repo="https://github.com/openwrt/luci.git"
+    local upstream_branch="master"
 
-update_argon() {
-    local repo_url="https://github.com/jerrykuku/luci-theme-argon.git"
-    local dst_theme_path="$BUILD_DIR/feeds/luci/themes/luci-theme-argon"
-    local tmp_dir
-    tmp_dir=$(mktemp -d)
-
-    echo "正在更新 argon 主题..."
-
-    if ! git_retry clone --depth 1 "$repo_url" "$tmp_dir"; then
-        echo "错误：从 $repo_url 克隆 argon 主题仓库失败" >&2
-        rm -rf "$tmp_dir"
-        exit 1
-    fi
-
-    rm -rf "$dst_theme_path"
-    rm -rf "$tmp_dir/.git"
-    mv "$tmp_dir" "$dst_theme_path"
-
-    echo "luci-theme-argon 更新完成"
-    # 修改主题背景
-    if [ -d "$dst_theme_path" ]; then
-      # Argon 3.x 默认背景改为 bg1.webp，通过本地背景目录加载自定义 JPG。
-      install -Dm644 "$BASE_PATH/argon/img/bg1.jpg" "$dst_theme_path/htdocs/luci-static/argon/background/bg1.jpg"
-      cp -f $BASE_PATH/argon/img/bg1.jpg $dst_theme_path/htdocs/luci-static/argon/img/bg1.jpg
-      cp -f $BASE_PATH/argon/img/argon.svg $dst_theme_path/htdocs/luci-static/argon/img/argon.svg
-      cp -f $BASE_PATH/argon/favicon.ico $dst_theme_path/htdocs/luci-static/argon/favicon.ico
-      cp -f $BASE_PATH/argon/icon/android-icon-192x192.png $dst_theme_path/htdocs/luci-static/argon/icon/android-icon-192x192.png
-      cp -f $BASE_PATH/argon/icon/apple-icon-144x144.png $dst_theme_path/htdocs/luci-static/argon/icon/apple-icon-144x144.png
-      cp -f $BASE_PATH/argon/icon/apple-icon-60x60.png $dst_theme_path/htdocs/luci-static/argon/icon/apple-icon-60x60.png
-      cp -f $BASE_PATH/argon/icon/apple-icon-72x72.png $dst_theme_path/htdocs/luci-static/argon/icon/apple-icon-72x72.png
-      cp -f $BASE_PATH/argon/icon/favicon-16x16.png $dst_theme_path/htdocs/luci-static/argon/icon/favicon-16x16.png
-      cp -f $BASE_PATH/argon/icon/favicon-32x32.png $dst_theme_path/htdocs/luci-static/argon/icon/favicon-32x32.png
-      cp -f $BASE_PATH/argon/icon/favicon-96x96.png $dst_theme_path/htdocs/luci-static/argon/icon/favicon-96x96.png
-      cp -f $BASE_PATH/argon/icon/ms-icon-144x144.png $dst_theme_path/htdocs/luci-static/argon/icon/ms-icon-144x144.png
-      echo "完成feeds/luci/themes/luci-theme-argon修改主题背景"
-    fi
-}
-
-update_vantage() {
-    local repo_url="https://github.com/anothaDev/luci-theme-vantage.git"
-    local dst_theme_path="$BUILD_DIR/feeds/luci/themes/luci-theme-vantage"
-    local dst_app_path="$BUILD_DIR/feeds/luci/applications/luci-app-vantage"
-    local tmp_dir
-    local commit_hash
-    tmp_dir=$(mktemp -d)
-
-    echo "正在更新 Vantage 主题和 dashboard..."
-
-    if ! git_retry clone --depth 1 "$repo_url" "$tmp_dir"; then
-        echo "错误：从 $repo_url 克隆 Vantage 仓库失败" >&2
-        rm -rf "$tmp_dir"
-        exit 1
-    fi
-
-    if [ ! -f "$tmp_dir/luci-theme-vantage/Makefile" ] || [ ! -f "$tmp_dir/luci-app-vantage/Makefile" ]; then
-        echo "错误：Vantage 仓库缺少预期的主题或 dashboard 包目录" >&2
-        rm -rf "$tmp_dir"
-        exit 1
-    fi
-
-    commit_hash=$(git -C "$tmp_dir" rev-parse HEAD)
-    echo "Vantage 最新提交: $commit_hash"
-
-    if [ -d "$BUILD_DIR/feeds/luci/themes" ]; then
-        find "$BUILD_DIR/feeds/luci/themes" -mindepth 1 -maxdepth 1 ! -name "luci-theme-vantage" -exec rm -rf -- {} +
-    fi
-    if [ -d "$BUILD_DIR/package/feeds/luci" ]; then
-        find "$BUILD_DIR/package/feeds/luci" -mindepth 1 -maxdepth 1 -name "luci-theme-*" ! -name "luci-theme-vantage" -exec rm -rf -- {} +
-    fi
-    rm -rf "$dst_theme_path" "$dst_app_path"
-    mkdir -p "$BUILD_DIR/feeds/luci/themes" "$BUILD_DIR/feeds/luci/applications"
-    mv "$tmp_dir/luci-theme-vantage" "$dst_theme_path"
-    mv "$tmp_dir/luci-app-vantage" "$dst_app_path"
-    rm -rf "$tmp_dir"
-
-    echo "Vantage 主题和 dashboard 更新完成"
-}
-
-update_package() {
-    # 根据上游版本信息刷新包版本与哈希。
-    local dir=$(find "$BUILD_DIR/package" \( -type d -o -type l \) -name "$1")
-    if [ -z "$dir" ]; then
+    if [ ! -d "$pbr_dir" ] && [ ! -d "$luci_pbr_dir" ]; then
         return 0
     fi
-    local branch="$2"
-    if [ -z "$branch" ]; then
-        branch="releases"
+
+    echo "正在成对同步上游 OpenWrt master 最新快照版 PBR 与 LuCI 界面..."
+    if ! sync_sparse_packages_to_feed_dir \
+        "$pbr_repo" \
+        "$upstream_branch" \
+        "$BUILD_DIR/feeds/packages" \
+        "openwrt/packages" \
+        "net/pbr"; then
+        echo "错误：同步 pbr 到 $upstream_branch 分支失败" >&2
+        return 1
     fi
-    local mk_path="$dir/Makefile"
-    if [ -f "$mk_path" ]; then
-        local PKG_REPO=$(grep -oE "^PKG_GIT_URL.*github.com(/[-_a-zA-Z0-9]{1,}){2}" "$mk_path" | awk -F"/" '{print $(NF - 1) "/" $NF}')
-        if [ -z "$PKG_REPO" ]; then
-            PKG_REPO=$(grep -oE "^PKG_SOURCE_URL.*github.com(/[-_a-zA-Z0-9]{1,}){2}" "$mk_path" | awk -F"/" '{print $(NF - 1) "/" $NF}')
-            if [ -z "$PKG_REPO" ]; then
-                echo "错误：无法从 $mk_path 提取 PKG_REPO" >&2
-                return 1
-            fi
-        fi
-        local PKG_VER
-        if ! PKG_VER=$(curl_retry -fsSL "https://api.github.com/repos/$PKG_REPO/$branch" | jq -r '.[0] | .tag_name // .name'); then
-            echo "错误：从 https://api.github.com/repos/$PKG_REPO/$branch 获取版本信息失败" >&2
-            return 1
-        fi
-        if [ -n "$3" ]; then
-            PKG_VER="$3"
-        fi
-        local PKG_VER_CLEAN
-        PKG_VER_CLEAN=$(echo "$PKG_VER" | sed 's/^v//')
-        if grep -q "^PKG_GIT_SHORT_COMMIT:=" "$mk_path"; then
-            local PKG_GIT_URL_RAW
-            PKG_GIT_URL_RAW=$(awk -F"=" '/^PKG_GIT_URL:=/ {print $NF}' "$mk_path")
-            local PKG_GIT_REF_RAW
-            PKG_GIT_REF_RAW=$(awk -F"=" '/^PKG_GIT_REF:=/ {print $NF}' "$mk_path")
 
-            if [ -z "$PKG_GIT_URL_RAW" ] || [ -z "$PKG_GIT_REF_RAW" ]; then
-                echo "错误：$mk_path 缺少 PKG_GIT_URL 或 PKG_GIT_REF，无法更新 PKG_GIT_SHORT_COMMIT" >&2
-                return 1
-            fi
-
-            local PKG_GIT_REF_RESOLVED
-            PKG_GIT_REF_RESOLVED=$(echo "$PKG_GIT_REF_RAW" | sed "s/\$(PKG_VERSION)/$PKG_VER_CLEAN/g; s/\${PKG_VERSION}/$PKG_VER_CLEAN/g")
-
-            local PKG_GIT_REF_TAG="${PKG_GIT_REF_RESOLVED#refs/tags/}"
-
-            local COMMIT_SHA
-            local LS_REMOTE_OUTPUT
-            LS_REMOTE_OUTPUT=$(git_retry ls-remote "https://$PKG_GIT_URL_RAW" "refs/tags/${PKG_GIT_REF_TAG}" "refs/tags/${PKG_GIT_REF_TAG}^{}" 2>/dev/null)
-            COMMIT_SHA=$(echo "$LS_REMOTE_OUTPUT" | awk '/\^\{\}$/ {print $1; exit}')
-            if [ -z "$COMMIT_SHA" ]; then
-                COMMIT_SHA=$(echo "$LS_REMOTE_OUTPUT" | awk 'NR==1{print $1}')
-            fi
-            if [ -z "$COMMIT_SHA" ]; then
-                COMMIT_SHA=$(git_retry ls-remote "https://$PKG_GIT_URL_RAW" "${PKG_GIT_REF_RESOLVED}^{}" 2>/dev/null | awk 'NR==1{print $1}')
-            fi
-            if [ -z "$COMMIT_SHA" ]; then
-                COMMIT_SHA=$(git_retry ls-remote "https://$PKG_GIT_URL_RAW" "$PKG_GIT_REF_RESOLVED" 2>/dev/null | awk 'NR==1{print $1}')
-            fi
-            if [ -z "$COMMIT_SHA" ]; then
-                echo "错误：无法从 https://$PKG_GIT_URL_RAW 获取 $PKG_GIT_REF_RESOLVED 的提交哈希" >&2
-                return 1
-            fi
-
-            local SHORT_COMMIT
-            SHORT_COMMIT=$(echo "$COMMIT_SHA" | cut -c1-7)
-            sed -i "s/^PKG_GIT_SHORT_COMMIT:=.*/PKG_GIT_SHORT_COMMIT:=$SHORT_COMMIT/g" "$mk_path"
-        fi
-        PKG_VER=$(echo "$PKG_VER" | grep -oE "[\.0-9]{1,}")
-
-        local PKG_NAME=$(awk -F"=" '/PKG_NAME:=/ {print $NF}' "$mk_path" | grep -oE "[-_:/\$\(\)\?\.a-zA-Z0-9]{1,}")
-        local PKG_SOURCE=$(awk -F"=" '/PKG_SOURCE:=/ {print $NF}' "$mk_path" | grep -oE "[-_:/\$\(\)\?\.a-zA-Z0-9]{1,}")
-        local PKG_SOURCE_URL=$(awk -F"=" '/PKG_SOURCE_URL:=/ {print $NF}' "$mk_path" | grep -oE "[-_:/\$\(\)\{\}\?\.a-zA-Z0-9]{1,}")
-        local PKG_GIT_URL=$(awk -F"=" '/PKG_GIT_URL:=/ {print $NF}' "$mk_path")
-        local PKG_GIT_REF=$(awk -F"=" '/PKG_GIT_REF:=/ {print $NF}' "$mk_path")
-
-        PKG_SOURCE_URL=${PKG_SOURCE_URL//\$\(PKG_GIT_URL\)/$PKG_GIT_URL}
-        PKG_SOURCE_URL=${PKG_SOURCE_URL//\$\(PKG_GIT_REF\)/$PKG_GIT_REF}
-        PKG_SOURCE_URL=${PKG_SOURCE_URL//\$\(PKG_NAME\)/$PKG_NAME}
-        PKG_SOURCE_URL=$(echo "$PKG_SOURCE_URL" | sed "s/\${PKG_VERSION}/$PKG_VER/g; s/\$(PKG_VERSION)/$PKG_VER/g")
-        PKG_SOURCE=${PKG_SOURCE//\$\(PKG_NAME\)/$PKG_NAME}
-        PKG_SOURCE=${PKG_SOURCE//\$\(PKG_VERSION\)/$PKG_VER}
-
-        local PKG_HASH
-        if ! PKG_HASH=$(curl_retry -fsSL "$PKG_SOURCE_URL""$PKG_SOURCE" | sha256sum | cut -b -64); then
-            echo "错误：从 $PKG_SOURCE_URL$PKG_SOURCE 获取软件包哈希失败" >&2
-            return 1
-        fi
-
-        sed -i 's/^PKG_VERSION:=.*/PKG_VERSION:='$PKG_VER'/g' "$mk_path"
-        sed -i 's/^PKG_HASH:=.*/PKG_HASH:='$PKG_HASH'/g' "$mk_path"
-
-        echo "更新软件包 $1 到 $PKG_VER $PKG_HASH"
+    if ! sync_sparse_packages_to_feed_dir \
+        "$luci_repo" \
+        "$upstream_branch" \
+        "$BUILD_DIR/feeds/luci" \
+        "openwrt/luci" \
+        "applications/luci-app-pbr"; then
+        echo "错误：同步 luci-app-pbr 到 $upstream_branch 分支失败" >&2
+        return 1
     fi
 }
