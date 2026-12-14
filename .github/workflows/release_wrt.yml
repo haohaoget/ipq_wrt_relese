@@ -8,7 +8,7 @@ on:
         required: true
         description: Device Model
         type: choice
-        default: jdcloud_ipq60xx_libwrt
+        default: supergateway_s20_immwrt
         options:
           - aliyun_ap8220_immwrt
           - aliyun_ap8220_libwrt
