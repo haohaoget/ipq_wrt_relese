@@ -33,6 +33,7 @@ change_cpuusage
 update_nss_diag
 install_pbr_cmcc
 check_install uci-defaults/991_custom_settings package/base-files/files/etc/uci-defaults/991_custom_settings 544
+check_install uci-defaults/98-nikki-upgrade package/base-files/files/etc/uci-defaults/98-nikki-upgrade 544
 [[ ! -e "$BUILD_DIR/package/base-files/files/etc/uci-defaults/992_set-wifi-uci.sh" ]]
 [[ ! -e "$BUILD_DIR/target/linux/qualcommax/base-files/sbin/cpuusage" ]]
 [[ ! -e "$BUILD_DIR/target/linux/mediatek/filogic/base-files/sbin/cpuusage" ]]
@@ -158,6 +159,7 @@ for device in supergateway_s20_immwrt jdcloud_ipq60xx_immwrt_nowifi jdcloud_ipq6
 done
 echo "PASS: Qualcomm Wi-Fi and nowifi profiles both report wired PPE flows"
 
+bash "$ROOT/tests/nikki_upgrade.sh"
 bash "$BASE_PATH/../tests/wifi_defaults.sh"
 mkdir "$WORK/core"
 cp -a "$BASE_PATH/modules" "$WORK/core/modules"

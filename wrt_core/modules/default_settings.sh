@@ -17,6 +17,7 @@ fix_default_set() {
     if [[ -f "$config_generate" ]]; then
         sed -i -e 's/LibWrt/OpenWrt/g' -e 's/ImmortalWrt/OpenWrt/g' "$config_generate"
     fi
+    install -Dm544 "$BASE_PATH/files/uci-defaults/98-nikki-upgrade" "$BUILD_DIR/package/base-files/files/etc/uci-defaults/98-nikki-upgrade"
     install -Dm544 "$BASE_PATH/files/uci-defaults/991_custom_settings" "$BUILD_DIR/package/base-files/files/etc/uci-defaults/991_custom_settings"
     if [[ -f "$BUILD_DIR/package/emortal/autocore/files/tempinfo" && -f "$BASE_PATH/files/misc/tempinfo" ]]; then
         cp -f "$BASE_PATH/files/misc/tempinfo" "$BUILD_DIR/package/emortal/autocore/files/tempinfo"

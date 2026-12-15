@@ -1,0 +1,26 @@
+#!/bin/sh
+
+# 旧固件可能连同 sysupgrade.conf 一起恢复整个 /etc/nikki/。
+conf=/etc/sysupgrade.conf
+keep=/lib/upgrade/keep.d/nikki
+rpc=/usr/share/rpcd/ucode/luci.nikki
+lib=/etc/nikki/ucode/include.uc
+rom_lib=/rom/etc/nikki/ucode/include.uc
+
+if [ -s "$keep" ] && [ -f "$conf" ] && grep -Fxq '/etc/nikki/' "$conf"; then
+    sed -i '/^\/etc\/nikki\/$/d' "$conf" || exit 1
+fi
+
+# 从 1.26 升到 1.27 时，旧 include.uc 缺少新 RPC 后端导入的 shellquote。
+# 只在固件内有匹配实现时恢复这个文件，保留原件和所有用户数据。
+[ -f "$rpc" ] && [ -f "$lib" ] && [ ! -L "$lib" ] && [ -f "$rom_lib" ] || exit 0
+grep -q '^import .*shellquote.*include\.uc' "$rpc" || exit 0
+grep -q '^export function shellquote(' "$rom_lib" || exit 0
+grep -q '^export function shellquote(' "$lib" && exit 0
+
+backup=$(mktemp "$lib.pre-upgrade.XXXXXX") || exit 1
+cp -p "$lib" "$backup" || exit 1
+tmp=$(mktemp "$lib.new.XXXXXX") || exit 1
+cp -p "$rom_lib" "$tmp" && mv -f "$tmp" "$lib" || exit 1
+logger -t nikki "Restored include.uc from firmware, previous copy saved to $backup"
+exit 0

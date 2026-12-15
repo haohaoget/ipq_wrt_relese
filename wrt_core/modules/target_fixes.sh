@@ -189,13 +189,13 @@ update_dnsmasq_conf() {
 add_backup_info_to_sysupgrade() {
     local conf_path="$BUILD_DIR/package/base-files/files/etc/sysupgrade.conf"
 
+    # Nikki 通过 /lib/upgrade/keep.d/nikki 保留用户数据。整目录备份会用旧脚本覆盖新固件。
     if [ -f "$conf_path" ]; then
         cat >"$conf_path" <<'EOF'
 /etc/AdGuardHome.yaml
 /etc/easytier
 /etc/tailscale/
 /etc/lucky/
-/etc/nikki/
 /etc/cloudflared/
 /etc/containers/
 /etc/init.d/container-*

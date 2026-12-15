@@ -79,6 +79,27 @@ add_nf_deaf() {
     fi
 }
 
+fix_tailscale_nikki_tproxy() {
+    local init="$1/files/tailscale.init"
+    local anchor='^[[:space:]]*procd_set_param[[:space:]]+env[[:space:]]+TS_DEBUG_FIREWALL_MODE='
+
+    # tailscaled 会将全局 src_valid_mark 置 1，导致 TProxy 的 IPv4 回程校验失败。
+    # 在 tailscaled 启动前按 Nikki 的代理模式选择，避免依赖两项服务的启动顺序。
+    if grep -Fq 'TS_DEBUG_DISABLE_SRC_VALID_MARK=true' "$init"; then
+        return 0
+    fi
+    if [[ $(grep -Ec "$anchor" "$init") != 1 ]]; then
+        echo "错误：无法定位 Tailscale 的 procd 环境变量设置：$init" >&2
+        return 1
+    fi
+    sed -E -i "/$anchor/"'a\
+  if [ -x /etc/init.d/nikki ]; then\
+    case "$(uci -q get nikki.proxy.tcp_mode):$(uci -q get nikki.proxy.udp_mode)" in\
+      tproxy:*|*:tproxy) procd_append_param env TS_DEBUG_DISABLE_SRC_VALID_MARK=true ;;\
+    esac\
+  fi' "$init"
+}
+
 update_tailscale() {
     # 处理 UPX 压缩工具依赖
     echo "正在检查并配置 UPX 压缩工具依赖..."
@@ -145,6 +166,7 @@ update_tailscale() {
     fi
     # 清除临时文件夹的残留
     rm -rf "$tmp_dir"
+    fix_tailscale_nikki_tproxy "$target_dir" || return 1
 
     echo "tailscale 更新完成！"
 }
