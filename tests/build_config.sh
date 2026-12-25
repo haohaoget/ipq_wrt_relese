@@ -154,10 +154,11 @@ for app in homebox hd-idle gowebdav qbittorrent-static; do
 done
 
 run_debug x64_immwrt
+diff -u <(printf '%s\n' https://github.com/immortalwrt/immortalwrt.git master) "$RECORD.source"
 for app in homebox hd-idle gowebdav qbittorrent-static; do
     check_config "CONFIG_PACKAGE_luci-app-$app" y
 done
-echo "PASS: x64 selects HomeBox, HD-Idle, GoWebDAV and qBittorrent Static"
+echo "PASS: x64 uses ImmortalWrt master and selects HomeBox, HD-Idle, GoWebDAV and qBittorrent Static"
 
 run_debug cmcc_rax3000m_immwrt
 check_config CONFIG_PACKAGE_kmod-usb-storage y
