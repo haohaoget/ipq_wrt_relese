@@ -133,7 +133,7 @@ GitHub Actions 的手动构建也提供 `add_fragments` 与 `remove_fragments` �
 https://github.com/kenzok8/small-package.git
 ```
 
-HomeProxy、sing-box 和 WolUltra 取自 VIKINGYFY/packages，TCPing、xray-core 和 xray-plugin 取自 Passwall 软件包仓库。AdGuardHome 的 LuCI 包保留其 Git 版本信息。CUPS 的依赖修正在最终 feeds 索引更新前完成。
+HomeProxy、sing-box 和 WolUltra 取自 VIKINGYFY/packages，TCPing、xray-core 和 xray-plugin 取自 Passwall 软件包仓库。OAF 的内核模块、服务和 LuCI 应用统一取自 `destan19/OpenAppFilter`，默认关闭过滤和记录，升级时保留已有设置。AdGuardHome 的 LuCI 包保留其 Git 版本信息。CUPS 的依赖修正在最终 feeds 索引更新前完成。
 
 默认主题为 Argon，无线初始化沿用各设备源码。Cudy TR3000 和 S20M 使用 Padavan 的 IPK 与原生软件源，其余配置使用 APK。`build.sh` 根据 `make defconfig` 的结果调用 `install_apk_distfeeds`，为 APK 固件写入 VSEAN 镜像、Fantastic Packages 25.12 软件源及公钥。CI 使用同一结果标注产物与发布说明。
 

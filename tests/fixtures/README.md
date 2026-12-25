@@ -2,7 +2,6 @@
 
 These files are immutable upstream inputs, not replacement implementations.
 
-- `homeproxy.Makefile`: https://raw.githubusercontent.com/immortalwrt/homeproxy/master/Makefile; Git blob `14166586bbd4346ef3d2b24688f42a2594e0ae47`.
 - `adguardhome.Makefile`: https://raw.githubusercontent.com/ZqinKing/luci-app-adguardhome/master/Makefile; Git blob `62b2c5ad74716d795df4cecf620201e99bcce62f`.
 - `tcping.Makefile`: https://api.github.com/repos/Openwrt-Passwall/openwrt-passwall-packages/contents/tcping/Makefile?ref=main; Git blob `e4b867596b027a57a4ad492fcebe8daad0c85e9b`.
 - `cups.Makefile`: https://api.github.com/repos/kenzok8/small-package/contents/cups/Makefile; Git blob `24df4ae4f89a97fe4666d385b6eca3de223c80dd`.
@@ -13,7 +12,7 @@ The CUPS fixture removes only the two spaces on blank line 110 to satisfy the re
 
 Run `bash tests/feed_sync.sh` for the offline root/sparse synchronization cases.
 Run `bash tests/feed_index.sh /path/to/immortalwrt` with an upstream tree containing include, scripts, config, target, package, tools, toolchain and the root Makefiles. This runs real feed scanning and installation without compiling firmware.
-The feed-index test uses the AdGuardHome, TCPing and CUPS snapshots and the LuCI rules. Local VIKINGYFY and Passwall fixture repositories exercise sparse selection and package provenance.
+The feed-index test uses the AdGuardHome, TCPing and CUPS snapshots and the LuCI rules. Local VIKINGYFY, Passwall and OpenAppFilter fixture repositories exercise sparse selection and package provenance.
 `UPDATE_SCRIPT`, `CUSTOM_FEED_MODULE` and `FEED_SYNC_MODULE` support mutated copies without editing production files. `EVIDENCE_DIR` retains the generated index.
 
 ## VIKINGYFY ImmortalWrt Wi-Fi source fixtures
@@ -21,10 +20,10 @@ The feed-index test uses the AdGuardHome, TCPing and CUPS snapshots and the LuCI
 The runtime test uses these snapshots to check the VIKINGYFY `owrt` wireless defaults.
 
 - Source: `VIKINGYFY/immortalwrt` branch `owrt`, commit
-  `b516c96c4410dabd3949ed5bbc29535d61f94c0c`.
+  `734063f4543ac9dff62f2592839f16a2b060e65d`.
 - `vikingyfy-owrt-mac80211.uc`:
   `package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc`,
-  blob `f39d218a346ae22d86f52c7be4e1e0c77f1f14cb`.
+  blob `d9d90fd4638eb1fe5cb9e8c82e24d90b2b284f52`.
 - `vikingyfy-owrt-10-wifi-detect`:
   `package/network/config/wifi-scripts/files/etc/hotplug.d/ieee80211/10-wifi-detect`,
   blob `1be470a438d365f3b5da51ba6d0769ea336f8641`.
@@ -42,3 +41,11 @@ against `pbr 1.2.4-2` (where the Netflix user include moved to `.uc`).
   blob `a9378c47ca031d0b6621c5b4d9d172069b7885fb`.
 - `pbr-1.2.4.config`: `net/pbr/files/etc/config/pbr`,
   blob `2fae9ee166ed71e49550bf226bf17f2af5333435`.
+
+## OpenAppFilter startup (#231)
+
+`oaf-appfilter.init` comes from `destan19/OpenAppFilter` master, commit
+`282ea051b10a4c0ffc67037d631793b655c50b9d`, `open-app-filter/files/appfilter.init`,
+blob `e309e46b452b9a06c6c8607fb9c8d2828a441991` (2026-12-21).
+Only trailing whitespace on a blank line was removed. Run `bash tests/oaf.sh`
+to exercise the default configuration and service startup without a router.

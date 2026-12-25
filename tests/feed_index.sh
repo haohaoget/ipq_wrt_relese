@@ -40,26 +40,27 @@ endef
 EOF
 }
 
-for name in viking adguardhome emmc airoha passwall_packages; do
-    git init -q -b main "$WORK/repos/$name"
+for name in viking adguardhome emmc airoha passwall_packages oaf; do
+    branch=main
+    if [[ $name == oaf ]]; then branch=master; fi
+    git init -q -b "$branch" "$WORK/repos/$name"
+    packages=()
     case "$name" in
         adguardhome)
             cp "$ROOT/tests/fixtures/$name.Makefile" "$WORK/repos/$name/Makefile" ;;
-        viking)
-            for pkg in sing-box luci-app-homeproxy luci-app-wolultra; do
-                make_package "$pkg" "$WORK/repos/$name/$pkg"
-                echo "# fixture source: $name/$pkg" >> "$WORK/repos/$name/$pkg/Makefile"
-            done ;;
+        viking) packages=(sing-box luci-app-homeproxy luci-app-wolultra) ;;
+        oaf) packages=(oaf open-app-filter luci-app-oaf) ;;
         passwall_packages)
             mkdir "$WORK/repos/$name/tcping"
             cp "$ROOT/tests/fixtures/tcping.Makefile" "$WORK/repos/$name/tcping/Makefile"
-            for pkg in xray-core xray-plugin; do
-                make_package "$pkg" "$WORK/repos/$name/$pkg"
-                echo "# fixture source: $name/$pkg" >> "$WORK/repos/$name/$pkg/Makefile"
-            done ;;
+            packages=(xray-core xray-plugin) ;;
         emmc) make_package luci-app-emmc-health "$WORK/repos/$name" ;;
         airoha) make_package luci-app-airoha-npu "$WORK/repos/$name" ;;
     esac
+    for pkg in "${packages[@]}"; do
+        make_package "$pkg" "$WORK/repos/$name/$pkg"
+        echo "# fixture source: $name/$pkg" >> "$WORK/repos/$name/$pkg/Makefile"
+    done
     git -C "$WORK/repos/$name" add .
     git -C "$WORK/repos/$name" -c user.name=QA -c user.email=qa@example.invalid commit -qm snapshot
 done
@@ -68,6 +69,7 @@ git_retry() {
     local args=("$@") i name
     for ((i = 0; i < ${#args[@]}; i++)); do
         case "${args[$i]}" in
+            https://github.com/destan19/OpenAppFilter.git) name=oaf ;;
             https://github.com/VIKINGYFY/packages.git) name=viking ;;
             https://github.com/ZqinKing/luci-app-adguardhome.git) name=adguardhome ;;
             https://github.com/adminchenyu/eMMC-Health.git) name=emmc ;;
@@ -83,7 +85,9 @@ git_retry() {
 
 eval "$(declare -f sync_sparse_packages_to_feed_dir | sed '1s/sync_sparse_packages_to_feed_dir/real_sparse_sync/')"
 sync_sparse_packages_to_feed_dir() {
-    if [[ $1 == https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git || $1 == https://github.com/VIKINGYFY/packages.git ]]; then
+    if [[ $1 == https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git ||
+          $1 == https://github.com/VIKINGYFY/packages.git ||
+          $1 == https://github.com/destan19/OpenAppFilter.git ]]; then
         real_sparse_sync "$@"
         return
     fi
@@ -101,6 +105,9 @@ sync_sparse_packages_to_feed_dir() {
 
 cd "$BUILD_DIR"
 install_custom_feed
+for pkg in oaf open-app-filter luci-app-oaf; do
+    cmp "$WORK/repos/oaf/$pkg/Makefile" "custom_feed/$pkg/Makefile"
+done
 for pkg in sing-box luci-app-homeproxy luci-app-wolultra; do
     cmp "$WORK/repos/viking/$pkg/Makefile" "custom_feed/$pkg/Makefile"
 done
@@ -114,7 +121,7 @@ package=luci-app-adguardhome
 version=$(make -s -C "custom_feed/$package" --eval='qa-version:;@printf "%s\n" "$(PKG_SRC_VERSION)"' qa-version)
 hash=$(git -C "custom_feed/$package" rev-parse --short=7 HEAD)
 [[ $version == *"~$hash" ]]
-echo "PASS: VIKINGYFY and Passwall packages are indexed from their intended sources, AdGuardHome retains its revision"
+echo "PASS: VIKINGYFY, Passwall and OpenAppFilter packages are indexed from their intended sources, AdGuardHome retains its revision"
 
 # Load the real stage definition without executing the update entrypoint.
 source <(awk '/^stage_pre_install_source_fixes\(\) \{/,/^\}/' "${UPDATE_SCRIPT:-$BASE_PATH/update.sh}")
@@ -126,7 +133,8 @@ done < <(declare -f stage_pre_install_source_fixes |
 stage_pre_install_source_fixes
 install_feeds
 verify_custom_feed_installed_paths
-for package in sing-box luci-app-homeproxy luci-app-wolultra luci-app-adguardhome tcping xray-core xray-plugin; do
+for package in sing-box luci-app-homeproxy luci-app-wolultra luci-app-adguardhome tcping xray-core xray-plugin \
+    oaf open-app-filter luci-app-oaf nikki luci-app-nikki mihomo-meta luci-app-netdata; do
     grep -qx "Package: $package" feeds/custom_feed.index
 done
 awk '/^Package: / { on = ($2 == "libcups") } on && /^Depends:/ { print }' \
