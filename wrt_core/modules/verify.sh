@@ -12,6 +12,10 @@ verify_custom_feed_installed_paths() {
     )
     local missing_package_dirs=()
 
+    if [[ ${BUILD_DEVICE:-} == x64_immwrt ]]; then
+        required_package_dirs+=(homebox luci-app-homebox gowebdav luci-app-gowebdav)
+    fi
+
     custom_feed_name=$(get_custom_feed_name)
     custom_feed_package_dir=$(get_custom_feed_package_dir)
 

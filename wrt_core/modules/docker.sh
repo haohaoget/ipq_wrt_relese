@@ -84,6 +84,21 @@ _docker_stack_remove_dockerd_uci_option() {
     sed -i "/^[[:space:]]*option[[:space:]]\+${option_name}[[:space:]]\+/d" "$config_path"
 }
 
+_docker_stack_set_registry_mirror() {
+    local config_path="$1"
+    local mirror="$2"
+
+    # Docker 自带索引 https://index.docker.io/v1/。dockerd.init 按 UCI 列表读取镜像。
+    if ! grep -q "^config globals 'globals'" "$config_path"; then
+        echo "错误：$config_path 中缺少 config globals 'globals' 段，无法设置 Registry 镜像" >&2
+        return 1
+    fi
+    sed -i -E "/^config globals 'globals'/,/^config[[:space:]]/ {
+        /^[[:space:]]*(list|option)[[:space:]]+registry_mirrors[[:space:]]/d
+        /^config globals 'globals'/a\	list registry_mirrors '$mirror'
+    }" "$config_path"
+}
+
 _docker_stack_set_or_append_sysctl_value() {
     local sysctl_path="$1"
     local sysctl_key="$2"
@@ -851,6 +866,7 @@ docker_stack_sync_nftables_compat() {
     local build_dir="${1:-${BUILD_DIR:-}}"
     local dry_run="${2:-${DOCKER_STACK_DRY_RUN:-0}}"
     local storage_driver=""
+    local registry_mirror="https://docker.1ms.run/"
     local dockerd_makefile=""
     local dockerd_config=""
     local dockerd_init=""
@@ -911,6 +927,7 @@ docker_stack_sync_nftables_compat() {
             echo "[dry-run] dockerd storage_driver will be omitted for Docker auto-selection"
         fi
         echo "[dry-run] dockerd forwarding sysctls will be set to 1"
+        echo "[dry-run] dockerd registry mirror will be set to $registry_mirror"
         docker_stack_sync_dockerman_nftables_compat "$build_dir" "1" || return 1
         return 0
     fi
@@ -922,6 +939,7 @@ docker_stack_sync_nftables_compat() {
     docker_stack_sync_dockerman_nftables_compat "$build_dir" "0" || return 1
 
     _docker_stack_set_or_append_dockerd_uci_option "$dockerd_config" "firewall_backend" "nftables" || return 1
+    _docker_stack_set_registry_mirror "$dockerd_config" "$registry_mirror" || return 1
     if [ -n "$storage_driver" ]; then
         _docker_stack_set_or_append_dockerd_uci_option "$dockerd_config" "storage_driver" "$storage_driver" || return 1
     else

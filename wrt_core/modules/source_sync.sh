@@ -205,45 +205,58 @@ add_qbittorrentstatic() {
     fi
 }
 
-add_open_nexttrace() {
+add_open_nexttrace() (
     local repo_url="https://github.com/haohaoget/luci-app-open_nexttrace.git"
     local target_dir="$BUILD_DIR/package/open-nexttrace"
-    local tmp_dir
-    local pkg
+    local legacy_pkg="luci-app-open_nexttrace"
+    local luci_pkg="luci-app-open-nexttrace"
+    local tmp_dir pkg dir
 
     tmp_dir=$(mktemp -d) || return 1
-    echo "正在添加 luci-app-open_nexttrace 和 open-nexttrace-core..."
+    trap 'rm -rf "$tmp_dir"' EXIT
+    echo "正在添加 $luci_pkg 和 open-nexttrace-core..."
 
     if ! git_retry clone --depth 1 --filter=blob:none --sparse -b main "$repo_url" "$tmp_dir"; then
         echo "错误：从 $repo_url 克隆仓库失败" >&2
-        rm -rf "$tmp_dir"
         return 1
     fi
-    if ! git_retry -C "$tmp_dir" sparse-checkout set luci-app-open_nexttrace open-nexttrace-core; then
+    if ! git_retry -C "$tmp_dir" sparse-checkout set "$legacy_pkg" "$luci_pkg" open-nexttrace-core; then
         echo "错误：稀疏检出 NextTrace 软件包失败" >&2
-        rm -rf "$tmp_dir"
         return 1
     fi
 
-    for pkg in luci-app-open_nexttrace open-nexttrace-core; do
+    local app_dir="$tmp_dir/$luci_pkg"
+    if [[ ! -d "$app_dir" && -d "$tmp_dir/$legacy_pkg" ]]; then
+        mv "$tmp_dir/$legacy_pkg" "$app_dir" || return 1
+    fi
+    for pkg in "$luci_pkg" open-nexttrace-core; do
         if [ ! -f "$tmp_dir/$pkg/Makefile" ]; then
             echo "错误：NextTrace 仓库缺少 $pkg/Makefile" >&2
-            rm -rf "$tmp_dir"
             return 1
         fi
     done
 
-    mkdir -p "$target_dir"
-    for pkg in luci-app-open_nexttrace open-nexttrace-core; do
-        rm -rf "$target_dir/$pkg"
+    # 保留上游仓库 URL 和 open_nexttrace 的 UCI、ubus、视图路径。
+    sed -i "/^[[:space:]]*URL[[:space:]]*:=/!s/$legacy_pkg/$luci_pkg/g" "$app_dir/Makefile" || return 1
+    for dir in "$app_dir/root/usr/share/luci/menu.d" "$app_dir/root/usr/share/rpcd/acl.d"; do
+        if [[ -f "$dir/$legacy_pkg.json" ]]; then
+            mv "$dir/$legacy_pkg.json" "$dir/$luci_pkg.json" || return 1
+        fi
+        if [[ -f "$dir/$luci_pkg.json" ]]; then
+            sed -i "s/$legacy_pkg/$luci_pkg/g" "$dir/$luci_pkg.json" || return 1
+        fi
+    done
+
+    mkdir -p "$target_dir" || return 1
+    for pkg in "$luci_pkg" open-nexttrace-core; do
+        rm -rf "$target_dir/$pkg" || return 1
         if ! mv "$tmp_dir/$pkg" "$target_dir/$pkg"; then
             echo "错误：无法安装 NextTrace 软件包 $pkg" >&2
-            rm -rf "$tmp_dir"
             return 1
         fi
     done
-    rm -rf "$tmp_dir"
-}
+    rm -rf "$target_dir/$legacy_pkg"
+)
 
 add_stuntman() {
     local repo_url="https://github.com/muink/openwrt-stuntman.git"

@@ -7,6 +7,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 echo "Real feed-index fixture: $WORK"
 BUILD_DIR="$WORK/build"
+BUILD_DEVICE=x64_immwrt
 BASE_PATH="$ROOT/wrt_core"
 FEEDS_CONF=feeds.conf.default
 export TOPDIR="$BUILD_DIR" NETWORK_RETRY_MAX=1 NETWORK_RETRY_DELAY=0
@@ -40,9 +41,9 @@ endef
 EOF
 }
 
-for name in viking adguardhome emmc airoha passwall_packages oaf; do
+for name in viking adguardhome emmc airoha passwall_packages oaf extra_ipk; do
     branch=main
-    if [[ $name == oaf ]]; then branch=master; fi
+    if [[ $name == oaf || $name == extra_ipk ]]; then branch=master; fi
     git init -q -b "$branch" "$WORK/repos/$name"
     packages=()
     case "$name" in
@@ -50,6 +51,7 @@ for name in viking adguardhome emmc airoha passwall_packages oaf; do
             cp "$ROOT/tests/fixtures/$name.Makefile" "$WORK/repos/$name/Makefile" ;;
         viking) packages=(sing-box luci-app-homeproxy luci-app-wolultra) ;;
         oaf) packages=(oaf open-app-filter luci-app-oaf) ;;
+        extra_ipk) packages=(op-homebox/luci-app-homebox op-webdav/gowebdav op-webdav/luci-app-gowebdav) ;;
         passwall_packages)
             mkdir "$WORK/repos/$name/tcping"
             cp "$ROOT/tests/fixtures/tcping.Makefile" "$WORK/repos/$name/tcping/Makefile"
@@ -58,7 +60,7 @@ for name in viking adguardhome emmc airoha passwall_packages oaf; do
         airoha) make_package luci-app-airoha-npu "$WORK/repos/$name" ;;
     esac
     for pkg in "${packages[@]}"; do
-        make_package "$pkg" "$WORK/repos/$name/$pkg"
+        make_package "${pkg##*/}" "$WORK/repos/$name/$pkg"
         echo "# fixture source: $name/$pkg" >> "$WORK/repos/$name/$pkg/Makefile"
     done
     git -C "$WORK/repos/$name" add .
@@ -70,6 +72,7 @@ git_retry() {
     for ((i = 0; i < ${#args[@]}; i++)); do
         case "${args[$i]}" in
             https://github.com/destan19/OpenAppFilter.git) name=oaf ;;
+            https://github.com/xiangfeidexiaohuo/extra-ipk.git) name=extra_ipk ;;
             https://github.com/VIKINGYFY/packages.git) name=viking ;;
             https://github.com/ZqinKing/luci-app-adguardhome.git) name=adguardhome ;;
             https://github.com/adminchenyu/eMMC-Health.git) name=emmc ;;
@@ -86,6 +89,7 @@ git_retry() {
 eval "$(declare -f sync_sparse_packages_to_feed_dir | sed '1s/sync_sparse_packages_to_feed_dir/real_sparse_sync/')"
 sync_sparse_packages_to_feed_dir() {
     if [[ $1 == https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git ||
+          $1 == https://github.com/xiangfeidexiaohuo/extra-ipk.git ||
           $1 == https://github.com/VIKINGYFY/packages.git ||
           $1 == https://github.com/destan19/OpenAppFilter.git ]]; then
         real_sparse_sync "$@"
@@ -105,6 +109,10 @@ sync_sparse_packages_to_feed_dir() {
 
 cd "$BUILD_DIR"
 install_custom_feed
+diff -r "$BASE_PATH/packages/homebox" custom_feed/homebox
+for pkg in op-homebox/luci-app-homebox op-webdav/gowebdav op-webdav/luci-app-gowebdav; do
+    cmp "$WORK/repos/extra_ipk/$pkg/Makefile" "custom_feed/$pkg/Makefile"
+done
 for pkg in oaf open-app-filter luci-app-oaf; do
     cmp "$WORK/repos/oaf/$pkg/Makefile" "custom_feed/$pkg/Makefile"
 done
@@ -134,7 +142,8 @@ stage_pre_install_source_fixes
 install_feeds
 verify_custom_feed_installed_paths
 for package in sing-box luci-app-homeproxy luci-app-wolultra luci-app-adguardhome tcping xray-core xray-plugin \
-    oaf open-app-filter luci-app-oaf nikki luci-app-nikki mihomo-meta luci-app-netdata; do
+    oaf open-app-filter luci-app-oaf nikki luci-app-nikki mihomo-meta luci-app-netdata \
+    homebox luci-app-homebox gowebdav luci-app-gowebdav; do
     grep -qx "Package: $package" feeds/custom_feed.index
 done
 awk '/^Package: / { on = ($2 == "libcups") } on && /^Depends:/ { print }' \

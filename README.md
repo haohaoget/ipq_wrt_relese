@@ -101,6 +101,19 @@ GitHub Actions 的手动构建也提供 `add_fragments` 与 `remove_fragments` �
 ./build.sh redmi_ax6_libwrt container
 ```
 
+### x64 的测速、下载与磁盘共享
+
+`x64_immwrt` 内置 HomeBox、qBittorrent Static、HD-Idle 和 GoWebDAV 的 LuCI 管理页面。HomeBox 和 GoWebDAV 初次安装时默认关闭。
+
+- 在「服务 → HomeBox」启用内网测速，浏览器访问 `http://路由器局域网地址:3300/`。
+- 在「NAS → GoWebDAV」选择已挂载磁盘上的共享子目录，修改默认用户名和密码后再启用。默认端口为 `6086`，默认不允许从 WAN 访问。其他设备可用 WebDAV 客户端连接 `http://路由器局域网地址:6086/`。
+- x64 和京东云 RE-CS-07 均内置 Transmission 和中文界面。京东云 IPQ60xx 的 ImmortalWrt、ImmortalWrt 无 Wi-Fi 版和 LiBwrt 均按机型选入该插件。
+- 使用 Transmission 或 qBittorrent 时，建议将下载目录设在已挂载的数据盘上。HD-Idle 可按磁盘设置休眠时间，持续下载或做种时磁盘可能无法进入空闲状态。
+
+### 固件内的 Docker 默认配置
+
+内置 Docker 的固件沿用 Docker Hub 索引 `https://index.docker.io/v1/`，默认 Registry 镜像为 `https://docker.1ms.run/`。可在 LuCI 的 Docker 配置页修改镜像。保留配置升级时，已有的 `/etc/config/dockerd` 可能仍使用原设置。
+
 ## 6. 配置来源
 
 每个设备由两类文件共同定义：

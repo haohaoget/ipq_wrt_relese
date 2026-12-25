@@ -145,6 +145,18 @@ install_custom_feed() {
         fi
     done
 
+    if [[ ${BUILD_DEVICE:-} == x64_immwrt ]]; then
+        # 只取 HomeBox 的 LuCI 界面，核心使用官方 x86_64 musl 发布包。
+        local x64_packages=(op-homebox/luci-app-homebox op-webdav/gowebdav op-webdav/luci-app-gowebdav)
+        if ! sync_sparse_packages_to_feed_dir "https://github.com/xiangfeidexiaohuo/extra-ipk.git" master \
+            "$custom_feed_dir" "xiangfeidexiaohuo/extra-ipk" "${x64_packages[@]}" ||
+            ! cp -a "$BASE_PATH/packages/homebox" "$custom_feed_dir/homebox"; then
+            rm -rf "$custom_feed_dir"
+            return 1
+        fi
+        required_feed_dirs+=(homebox "${x64_packages[@]}")
+    fi
+
     if ! sync_repo_root_package_to_feed_dir "https://github.com/ZqinKing/luci-app-adguardhome.git" "" "$custom_feed_dir" "ZqinKing/luci-app-adguardhome" "luci-app-adguardhome" 1; then
         rm -rf "$custom_feed_dir"
         return 1

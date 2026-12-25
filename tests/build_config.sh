@@ -79,6 +79,18 @@ for ini in "$PROJECT"/wrt_core/compilecfg/*.ini; do
         echo "FAIL: $device selects a disabled package" >&2
         exit 1
     fi
+    case "$device" in
+        x64_immwrt)
+            grep -Fxq 'CONFIG_PACKAGE_luci-app-transmission=y' "$MAKE_RECORD.config"
+            grep -Fxq 'CONFIG_PACKAGE_luci-i18n-transmission-zh-cn=y' "$MAKE_RECORD.config"
+            ;;
+        jdcloud_ipq60xx_immwrt|jdcloud_ipq60xx_immwrt_nowifi|jdcloud_ipq60xx_libwrt)
+            grep -Fxq 'CONFIG_PACKAGE_luci-app-transmission=m' "$MAKE_RECORD.config"
+            grep -Fxq 'CONFIG_PACKAGE_luci-i18n-transmission-zh-cn=m' "$MAKE_RECORD.config"
+            grep -Eq '^CONFIG_TARGET_DEVICE_PACKAGES_qualcommax_ipq60xx_DEVICE_jdcloud_re-cs-07=".*luci-app-transmission luci-i18n-transmission-zh-cn[ "]' "$MAKE_RECORD.config"
+            [[ $(grep -c '^CONFIG_TARGET_DEVICE_PACKAGES_.*transmission' "$MAKE_RECORD.config") == 1 ]]
+            ;;
+    esac
     grep -Fxq 'LUCI_DEPENDS:=+luci-light' "$MAKE_RECORD.luci"
     if grep -Eq '^CONFIG_[A-Za-z0-9_-]+=[ymn]#' "$MAKE_RECORD.config"; then
         echo "FAIL: $device contains concatenated configuration lines" >&2
@@ -88,6 +100,7 @@ for ini in "$PROJECT"/wrt_core/compilecfg/*.ini; do
     count=$((count + 1))
 done
 echo "PASS: $count device configurations have valid append boundaries"
+echo "PASS: Transmission and its translation are selected for x64 and RE-CS-07 in all three JDCloud builds"
 
 check_config() {
     local key=$1 expected=$2 actual
@@ -123,6 +136,15 @@ check_config CONFIG_PACKAGE_luci-app-samba4 ""
 
 run_debug link_nn6000v2_immwrt
 check_config CONFIG_PACKAGE_luci-app-adguardhome y
+for app in homebox hd-idle gowebdav qbittorrent-static; do
+    check_config "CONFIG_PACKAGE_luci-app-$app" ""
+done
+
+run_debug x64_immwrt
+for app in homebox hd-idle gowebdav qbittorrent-static; do
+    check_config "CONFIG_PACKAGE_luci-app-$app" y
+done
+echo "PASS: x64 selects HomeBox, HD-Idle, GoWebDAV and qBittorrent Static"
 
 run_debug cmcc_rax3000m_immwrt
 check_config CONFIG_PACKAGE_kmod-usb-storage y
