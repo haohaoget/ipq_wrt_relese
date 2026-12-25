@@ -155,6 +155,7 @@ done
 
 run_debug x64_immwrt
 diff -u <(printf '%s\n' https://github.com/immortalwrt/immortalwrt.git master) "$RECORD.source"
+check_config CONFIG_TARGET_ROOTFS_PARTSIZE 2048
 for app in homebox hd-idle gowebdav qbittorrent-static; do
     check_config "CONFIG_PACKAGE_luci-app-$app" y
 done
