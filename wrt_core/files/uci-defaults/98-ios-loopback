@@ -1,0 +1,12 @@
+#!/bin/sh
+
+# Keep the user's choice across upgrades. 10.7.0.1 may belong to an existing VPN.
+uci -q get firewall.ios_loopback >/dev/null && exit 0
+uci -q batch <<'EOF' || exit 1
+set firewall.ios_loopback=include
+set firewall.ios_loopback.type='nftables'
+set firewall.ios_loopback.position='table-prepend'
+set firewall.ios_loopback.path='/etc/nftables.d/ios-loopback.rules'
+set firewall.ios_loopback.enabled='0'
+EOF
+uci commit firewall

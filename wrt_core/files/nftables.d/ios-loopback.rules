@@ -1,0 +1,17 @@
+# Only firewall.ios_loopback loads this file. A .nft suffix would enable it unconditionally.
+chain ios_loopback {
+    type filter hook prerouting priority raw - 5; policy accept;
+
+    # Swap IPv4 addresses after defragmentation and before conntrack, PBR and TProxy.
+    # The destination must be written first to preserve each sender's address.
+    iifname "br-lan" ip daddr 10.7.0.1 ip saddr != 10.7.0.1 \
+        fib saddr type unicast fib saddr oifname "br-lan" \
+        counter notrack ip daddr set ip saddr ip saddr set 10.7.0.1
+}
+
+chain ios_loopback_guard {
+    type filter hook forward priority filter - 5; policy accept;
+
+    # A later policy rule must never send a reflected packet to another uplink.
+    iifname "br-lan" ip saddr 10.7.0.1 ct state untracked oifname != "br-lan" counter drop
+}

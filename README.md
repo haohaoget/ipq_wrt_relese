@@ -150,7 +150,7 @@ HomeProxy、sing-box 和 WolUltra 取自 VIKINGYFY/packages，TCPing、xray-core
 - `wrt_core/deconfig/`：设备配置；`common/` 统一保存共享基础配置（`compile_base.config`）及可组合配置片段（`usb`、`emmc`、`nss`、`nssppe`、`docker_deps`、`proxy`）。
 - `wrt_core/modules/`：按源码同步、目标平台、feed 包、LuCI、服务和 Netfilter 分类的函数模块；`lib/` 提供共享辅助函数。`update.sh` 保持显式阶段顺序，配置钩子分别在 `make defconfig` 前后执行。
 - `wrt_core/patches/`：应用到上游源码的补丁文件。
-- `wrt_core/files/`：运行时文件，分为 `uci-defaults/`、`init.d/`、`sbin/`、`pbr/` 和 `misc/`。
+- `wrt_core/files/`：运行时文件，包括 `uci-defaults/`、`nftables.d/`、`sbin/`、`pbr/` 和 `misc/`。
 - `wrt_core/assets/`：保留离线可用性的 Lucky 二进制归档。
 
 `x64_immwrt` 使用 `imm-x64/`，`zn_m2_libwrt` 使用 `libwrt/`。已有旧构建目录不会自动迁移或删除；启用新目录后会重新准备源码。
@@ -170,3 +170,22 @@ uci commit fwx
 ```
 
 命令执行完成后，OAF 即完成首次初始化并启动。
+
+## 10. iOS 局域网回环（SideStore / StikJIT）
+
+这项功能默认关闭。启用后，fw4 会把从 `br-lan` 发往 `10.7.0.1` 的 IPv4 包送回各自的发送设备，保留端口。多台手机可同时使用，无需固定 DHCP 地址。该规则对这个 LAN 上的所有设备生效。如果现有 VPN 或内网需要访问真实的 `10.7.0.1`，请保持关闭。
+
+在路由器上启用并检查规则。关闭时将第一行的 `1` 改成 `0`，重新执行前三行。
+
+```sh
+uci set firewall.ios_loopback.enabled='1'
+fw4 check && uci commit firewall && fw4 reload
+uci get firewall.ios_loopback.enabled
+nft list chain inet fw4 ios_loopback
+```
+
+手机需要通过这台 OpenWrt 网关访问 `10.7.0.1`，且防火墙允许 LAN 内转发。连接 Wi-Fi，允许应用访问本地网络，关闭手机上的 LocalDevVPN 或 StosVPN。支持手动端点的 SideStore 可在 **Settings → Connection Config** 中关闭 **Use Local VPN**，把 **Device IP** 设为 `10.7.0.1`，保存后重新打开应用。配对文件和开发者模式仍按应用要求配置。
+
+回环只负责数据包转发。强制检查本机 VPN 接口的应用版本仍可能要求开启 VPN。可参阅 [SideStore 关于路由器回环的讨论](https://github.com/SideStore/SideStore/issues/1386)、[StikJIT 集成说明](https://github.com/StikDebug/StikJIT/blob/main/INTEGRATION.md) 和 [nftables 回环原理](https://github.com/xddxdd/sidestore-vpn)。
+
+刷新应用时可查看上面的 `counter packets` 是否增加。也可在使用同一网关的局域网电脑上运行 `python3 tests/ios_loopback_client.py`，验证双向 TCP 和 UDP 回环。规则文件 `/etc/nftables.d/ios-loopback.rules` 由 UCI 控制，保留 `.rules` 后缀可避免 fw4 自动加载。

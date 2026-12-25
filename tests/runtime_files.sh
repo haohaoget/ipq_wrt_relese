@@ -34,6 +34,8 @@ update_nss_diag
 install_pbr_cmcc
 check_install uci-defaults/991_custom_settings package/base-files/files/etc/uci-defaults/991_custom_settings 544
 check_install uci-defaults/98-nikki-upgrade package/base-files/files/etc/uci-defaults/98-nikki-upgrade 544
+check_install uci-defaults/98-ios-loopback package/base-files/files/etc/uci-defaults/98-ios-loopback 544
+check_install nftables.d/ios-loopback.rules package/base-files/files/etc/nftables.d/ios-loopback.rules 644
 [[ ! -e "$BUILD_DIR/package/base-files/files/etc/uci-defaults/992_set-wifi-uci.sh" ]]
 [[ ! -e "$BUILD_DIR/target/linux/qualcommax/base-files/sbin/cpuusage" ]]
 [[ ! -e "$BUILD_DIR/target/linux/mediatek/filogic/base-files/sbin/cpuusage" ]]
@@ -43,6 +45,26 @@ check_install pbr/pbr.user.cmcc6 package/feeds/packages/pbr/files/usr/share/pbr/
 cmp "$BASE_PATH/patches/pbr.user.fwmark" "$BUILD_DIR/package/feeds/packages/pbr/files/usr/share/pbr/pbr.user.fwmark"
 check_install misc/tempinfo package/emortal/autocore/files/tempinfo 600
 echo "PASS: system defaults, NSS diagnostics and PBR files are installed"
+
+(
+    image="$BUILD_DIR/package/base-files/files"
+    defaults="$image/etc/uci-defaults/98-ios-loopback"
+    bash "$ROOT/tests/fixtures/uci_stub.sh" "$WORK/uci"
+    export PATH="$WORK:$PATH" FAKE_UCI_STATE="$WORK/firewall.json" FAKE_UCI_LOG="$WORK/uci.log"
+    sh "$defaults"
+    [[ $(uci get firewall.ios_loopback) == include ]]
+    [[ $(uci get firewall.ios_loopback.type) == nftables ]]
+    [[ $(uci get firewall.ios_loopback.position) == table-prepend ]]
+    [[ $(uci get firewall.ios_loopback.enabled) == 0 ]]
+    rules=$(uci get firewall.ios_loopback.path)
+    [[ -s "$image$rules" && "$rules" != *.nft ]]
+    uci set firewall.ios_loopback.enabled=1
+    uci commit firewall
+    sh "$defaults"
+    [[ $(uci get firewall.ios_loopback.enabled) == 1 ]]
+    [[ $(grep -cx 'commit:firewall' "$WORK/uci.log") == 2 ]]
+)
+echo "PASS: iOS loopback is opt-in and preserves its setting across upgrades"
 
 PBR124_DIR="$WORK/build-pbr-124"
 mkdir -p "$PBR124_DIR/package/feeds/packages/pbr/files/etc/config"
