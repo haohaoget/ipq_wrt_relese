@@ -335,6 +335,12 @@ update_smartdns() {
         exit 1
     fi
 
+    # 新版 OpenWrt 把 Rust 构建规则移到了源码树的 include/，25.12 仍使用 packages feed。
+    if [[ -f "$BUILD_DIR/include/rust-package.mk" ]] &&
+        grep -Fxq 'include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk' "$SMARTDNS_DIR/Makefile"; then
+        patch --batch --forward --fuzz=0 -d "$SMARTDNS_DIR" -p1 < "$BASE_PATH/patches/smartdns-rust-toolchain.patch" || return 1
+    fi
+
     install -Dm644 "$BASE_PATH/patches/100-smartdns-optimize.patch" "$SMARTDNS_DIR/patches/100-smartdns-optimize.patch"
     sed -i '/define Build\/Compile\/smartdns-ui/,/endef/s/CC=\$(TARGET_CC)/CC="\$(TARGET_CC_NOCACHE)"/' "$SMARTDNS_DIR/Makefile"
 

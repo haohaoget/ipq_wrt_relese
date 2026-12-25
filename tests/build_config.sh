@@ -79,6 +79,18 @@ for ini in "$PROJECT"/wrt_core/compilecfg/*.ini; do
         echo "FAIL: $device selects a disabled package" >&2
         exit 1
     fi
+    grep -Fxq 'CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS=n' "$MAKE_RECORD.config"
+    case "$device" in
+        cudy_tr3000_immwrt|linksys_mx4x00_immwrt|philips_ly1800_libwrt|zte_zx27913x_zwrt)
+            grep -Fxq 'CONFIG_PACKAGE_luci-app-smartdns=y' "$MAKE_RECORD.config"
+            ;;
+        supergateway_s20_immwrt|jdcloud_ipq60xx_immwrt_nowifi|x64_immwrt)
+            if grep -Eq '^CONFIG_PACKAGE_(luci-app-)?smartdns(-ui)?=[ym]$' "$MAKE_RECORD.config"; then
+                echo "FAIL: $device unexpectedly selects SmartDNS" >&2
+                exit 1
+            fi
+            ;;
+    esac
     case "$device" in
         x64_immwrt)
             grep -Fxq 'CONFIG_PACKAGE_luci-app-transmission=y' "$MAKE_RECORD.config"
@@ -100,6 +112,7 @@ for ini in "$PROJECT"/wrt_core/compilecfg/*.ini; do
     count=$((count + 1))
 done
 echo "PASS: $count device configurations have valid append boundaries"
+echo "PASS: PassWall leaves SmartDNS selection to the device configurations"
 echo "PASS: Transmission and its translation are selected for x64 and RE-CS-07 in all three JDCloud builds"
 
 check_config() {

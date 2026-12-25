@@ -1,0 +1,24 @@
+--- a/Makefile
++++ b/Makefile
+@@ -33,4 +33,6 @@
+-PKG_BUILD_DEPENDS:=PACKAGE_smartdns-ui:rust/host
+-
+-include $(TOPDIR)/feeds/packages/lang/rust/rust-package.mk
++PKG_CONFIG_DEPENDS:=CONFIG_PACKAGE_smartdns-ui
++
+ include $(INCLUDE_DIR)/package.mk
++include $(INCLUDE_DIR)/rust-values.mk
++RUST_PKG_BUILD_DEPENDS:=$(addprefix PACKAGE_smartdns-ui:,$(RUST_PKG_BUILD_DEPENDS))
++include $(INCLUDE_DIR)/rust-package.mk
+@@ -82,3 +84,3 @@
+   TITLE:=smartdns dashboard
+-  DEPENDS:=+smartdns $(RUST_ARCH_DEPENDS)
++  DEPENDS:=+smartdns $(RUST_PKG_DEPENDS)
+ endef
+@@ -123,4 +125,4 @@
+-$(eval $(call Download,smartdns-webui))
+-
+ ifdef CONFIG_PACKAGE_smartdns-ui
++$(eval $(call Download,smartdns-webui))
++
+ define Build/Prepare
