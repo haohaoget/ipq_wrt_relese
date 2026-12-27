@@ -110,9 +110,10 @@ GitHub Actions 的手动构建也提供 `add_fragments` 与 `remove_fragments` �
 - x64 和京东云 RE-CS-07 均内置 Transmission 和中文界面。京东云 IPQ60xx 的 ImmortalWrt、ImmortalWrt 无 Wi-Fi 版和 LiBwrt 均按机型选入该插件。
 - 使用 Transmission 或 qBittorrent 时，建议将下载目录设在已挂载的数据盘上。HD-Idle 可按磁盘设置休眠时间，持续下载或做种时磁盘可能无法进入空闲状态。
 
-### 固件内的 Docker 默认配置
+### Docker 配置
 
 内置 Docker 的固件沿用 Docker Hub 索引 `https://index.docker.io/v1/`，默认 Registry 镜像为 `https://docker.1ms.run/`。可在 LuCI 的 Docker 配置页修改镜像。保留配置升级时，已有的 `/etc/config/dockerd` 可能仍使用原设置。
+
 
 ## 6. 配置来源
 

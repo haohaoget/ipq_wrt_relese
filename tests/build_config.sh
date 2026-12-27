@@ -80,6 +80,15 @@ for ini in "$PROJECT"/wrt_core/compilecfg/*.ini; do
         exit 1
     fi
     grep -Fxq 'CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS=n' "$MAKE_RECORD.config"
+    if grep -Eq '^CONFIG_PACKAGE_(luci-app-)?(easytier|qbittorrent(-static)?)=[ym]$' "$MAKE_RECORD.config"; then
+        grep -Fxq 'CONFIG_PACKAGE_luci-app-upnp=y' "$MAKE_RECORD.config"
+        grep -Fxq 'CONFIG_PACKAGE_luci-i18n-upnp-zh-cn=y' "$MAKE_RECORD.config"
+    fi
+    # Compose must match both the build selection and the images that install Dockerman.
+    diff -u <(sed -n 's/^CONFIG_PACKAGE_luci-app-dockerman=\([ym]\)$/\1/p' "$MAKE_RECORD.config") \
+        <(sed -n 's/^CONFIG_PACKAGE_docker-compose=\([ym]\)$/\1/p' "$MAKE_RECORD.config")
+    diff -u <(grep -E '^CONFIG_TARGET_DEVICE_PACKAGES_.*[ "]luci-app-dockerman[ "]' "$MAKE_RECORD.config" | cut -d= -f1) \
+        <(grep -E '^CONFIG_TARGET_DEVICE_PACKAGES_.*[ "]docker-compose[ "]' "$MAKE_RECORD.config" | cut -d= -f1)
     case "$device" in
         cudy_tr3000_immwrt|linksys_mx4x00_immwrt|philips_ly1800_libwrt|zte_zx27913x_zwrt)
             grep -Fxq 'CONFIG_PACKAGE_luci-app-smartdns=y' "$MAKE_RECORD.config"
@@ -113,6 +122,7 @@ for ini in "$PROJECT"/wrt_core/compilecfg/*.ini; do
 done
 echo "PASS: $count device configurations have valid append boundaries"
 echo "PASS: PassWall leaves SmartDNS selection to the device configurations"
+echo "PASS: Compose follows Dockerman per image, and EasyTier or qBittorrent builds include UPnP"
 echo "PASS: Transmission and its translation are selected for x64 and RE-CS-07 in all three JDCloud builds"
 
 check_config() {
