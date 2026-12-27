@@ -18,10 +18,25 @@ fix_default_set
 add_backup_info_to_sysupgrade
 conf="$image/etc/sysupgrade.conf"
 grep -Fxq '/etc/tailscale/' "$conf"
-if grep -Exq '/etc/nikki/?' "$conf"; then
-    echo 'FAIL: sysupgrade includes Nikki program files' >&2
-    exit 1
-fi
+grep -Fxq '/root/' "$conf"
+grep -Fxq '/etc/nikki/' "$conf"
+
+# The same hook filters the preview and the archive before sysupgrade strips leading slashes.
+(
+    sysupgrade_init_conffiles=collect
+    append() { [[ $1 == sysupgrade_init_conffiles ]]; sysupgrade_init_conffiles+=" $2"; }
+    source "$image/lib/upgrade/nikki.sh"
+    [[ $sysupgrade_init_conffiles == 'collect nikki_filter_backup' ]]
+    printf '%s\n' /root/.profile /root/scripts/test.sh /etc/nikki/mixin.yaml \
+        /etc/nikki/nftables/geoip_cn.nft /etc/nikki/profiles/scripts/custom.yaml \
+        /etc/nikki/.custom/rules.txt /etc/nikki/ucode-local/test.uc /etc/nikki/scripts.bak >"$WORK/keep"
+    cp "$WORK/keep" "$WORK/list"
+    printf '%s\n' /etc/nikki/ucode/include.uc /etc/nikki/scripts/include.sh \
+        /etc/nikki/scripts/sub/.local /etc/nikki/ucode /etc/nikki//scripts/old.sh >>"$WORK/list"
+    nikki_filter_backup "$WORK/list"
+    cmp "$WORK/keep" "$WORK/list"
+)
+echo 'PASS: only Nikki ucode/ and scripts/ are excluded from the upgrade backup'
 
 # Redirect the installed first-boot script to a disposable router filesystem.
 sed "s|^\([a-z_]*\)=/|\1=$image/|" "$image/etc/uci-defaults/98-nikki-upgrade" >"$WORK/migrate"
@@ -29,7 +44,8 @@ mkdir -p "$image"/{lib/upgrade/keep.d,etc/nikki/ucode,rom/etc/nikki/ucode,usr/sh
 lib="$image/etc/nikki/ucode/include.uc"
 rom="$image/rom/etc/nikki/ucode/include.uc"
 rpc="$image/usr/share/rpcd/ucode/luci.nikki"
-printf '%s\n' '/etc/nikki/' '/etc/nikki/custom.yaml' >>"$conf"
+printf '%s\n' '/etc/nikki/custom.yaml' >>"$conf"
+cp "$conf" "$WORK/sysupgrade.conf"
 printf '%s\n' 'user mixin' >"$image/etc/nikki/mixin.yaml"
 printf '%s\n' 'export function get_users() {}' >"$lib"
 printf '%s\n' "import { get_users, shellquote } from '/etc/nikki/ucode/include.uc';" >"$rpc"
@@ -38,7 +54,6 @@ chmod +x "$WORK/logger"
 export PATH="$WORK:$PATH"
 
 sh "$WORK/migrate"
-grep -Fxq '/etc/nikki/' "$conf"
 printf '%s\n' '/etc/nikki/profiles/' '/etc/nikki/subscriptions/' >"$image/lib/upgrade/keep.d/nikki"
 cp "$lib" "$rom"
 sh "$WORK/migrate"
@@ -48,8 +63,7 @@ if compgen -G "$lib.pre-upgrade.*" >/dev/null; then exit 1; fi
 printf '%s\n' 'export function shellquote(s) {}' >>"$rom"
 sh "$WORK/migrate"
 cmp "$lib" "$rom"
-grep -Fxq '/etc/nikki/custom.yaml' "$conf"
-if grep -Fxq '/etc/nikki/' "$conf"; then exit 1; fi
+cmp "$conf" "$WORK/sysupgrade.conf"
 grep -Fxq 'user mixin' "$image/etc/nikki/mixin.yaml"
 printf '%s\n' '// local customization' >>"$lib"
 sh "$WORK/migrate"

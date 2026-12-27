@@ -21,7 +21,7 @@ get_repo_root() {
 validate_runtime_files() {
     local file
     for file in nftables.d/ios-loopback.rules uci-defaults/98-ios-loopback \
-        uci-defaults/98-nikki-upgrade uci-defaults/991_custom_settings \
+        uci-defaults/98-nikki-upgrade uci-defaults/991_custom_settings upgrade/nikki.sh \
         sbin/cpuusage sbin/nss_diag.sh \
         pbr/pbr.user.cmcc pbr/pbr.user.cmcc6 misc/tempinfo; do
         if [[ ! -f "$BASE_PATH/files/$file" ]]; then
