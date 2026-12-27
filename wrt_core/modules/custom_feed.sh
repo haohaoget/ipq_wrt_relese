@@ -154,6 +154,9 @@ install_custom_feed() {
             rm -rf "$custom_feed_dir"
             return 1
         fi
+        # 新版 ucitrack 只读取 JSON，GoWebDAV 上游仍只写入旧版 /etc/config/ucitrack。
+        install -Dm644 "$BASE_PATH/files/ucitrack/luci-app-gowebdav.json" \
+            "$custom_feed_dir/op-webdav/luci-app-gowebdav/root/usr/share/ucitrack/luci-app-gowebdav.json" || return 1
         required_feed_dirs+=(homebox "${x64_packages[@]}")
     fi
 

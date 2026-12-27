@@ -110,6 +110,12 @@ sync_sparse_packages_to_feed_dir() {
 cd "$BUILD_DIR"
 install_custom_feed
 diff -r "$BASE_PATH/packages/homebox" custom_feed/homebox
+python3 - custom_feed/op-webdav/luci-app-gowebdav/root/usr/share/ucitrack/luci-app-gowebdav.json <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    assert json.load(f) == {"config": "gowebdav", "init": "gowebdav"}
+PY
+echo "PASS: x64 registers GoWebDAV configuration changes with ucitrack"
 for pkg in op-homebox/luci-app-homebox op-webdav/gowebdav op-webdav/luci-app-gowebdav; do
     cmp "$WORK/repos/extra_ipk/$pkg/Makefile" "custom_feed/$pkg/Makefile"
 done
